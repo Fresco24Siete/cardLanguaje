@@ -39,8 +39,8 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
-const FREQ_STORAGE_KEY = 'cardlenguaje_mastered_freq_v2';
-const DEFAULT_MASTERED_FREQ = 30;
+const FREQ_STORAGE_KEY = 'cardlenguaje_mastered_freq_v3';
+const DEFAULT_MASTERED_FREQ = 50;
 
 function readSavedFrequency(): number {
   try {
@@ -401,9 +401,10 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
             value={masteredEvery}
             onChange={(e) => handleFrequencyChange(Number(e.target.value))}
           >
-            <option value={15}>Dominados: cada 15 verbos</option>
-            <option value={30}>Dominados: cada 30 verbos (muy baja)</option>
-            <option value={50}>Dominados: cada 50 verbos (mínima)</option>
+            <option value={30}>Dominados: cada 30 verbos</option>
+            <option value={50}>Dominados: cada 50 verbos (muy baja)</option>
+            <option value={80}>Dominados: cada 80 verbos (mínima)</option>
+            <option value={100}>Dominados: cada 100 verbos (casi nunca)</option>
             <option value={0}>Dominados: no repetir</option>
           </select>
           <button
