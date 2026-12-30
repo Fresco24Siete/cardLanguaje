@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cardlenguaje-db
+    environment:
+      POSTGRES_USER: cardlenguaje
+      POSTGRES_PASSWORD: cardlenguaje
+      POSTGRES_DB: cardlenguaje
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cardlenguaje -d cardlenguaje"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    container_name: cardlenguaje-api
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgres://cardlenguaje:cardlenguaje@postgres:5432/cardlenguaje?sslmode=disable
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: cardlenguaje-web
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
