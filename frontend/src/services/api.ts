@@ -218,23 +218,56 @@ export async function deleteVerb(id: number, mode: StorageMode): Promise<void> {
   writeLocalVerbs(current.filter((card) => card.id !== id));
 }
 
-export async function deleteMasteredVerbs(
-  verbs: VerbCard[],
+export async function restoreMissingBaseVerbs(
+  currentVerbs: VerbCard[],
   mode: StorageMode
 ): Promise<VerbCard[]> {
-  const mastered = verbs.filter((v) => v.status === 'Dominado');
-  const remaining = verbs.filter((v) => v.status !== 'Dominado');
+  const baseVerbs = buildInitialExcelVerbs();
+  const existingKeys = new Set(
+    currentVerbs.map((v) => v.present_form.trim().toLowerCase())
+  );
+  const missing = baseVerbs.filter(
+    (v) => !existingKeys.has(v.present_form.trim().toLowerCase())
+  );
+
+  if (missing.length === 0) return currentVerbs;
 
   if (mode === 'api') {
-    for (const card of mastered) {
-      const res = await fetch(`${API_URL}/cards/${card.id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('No se pudieron eliminar todos los verbos dominados');
+    const added: VerbCard[] = [];
+    for (const verb of missing) {
+      const created = await createVerb(
+        {
+          present_form: verb.present_form,
+          past_form: verb.past_form,
+          translation: verb.translation,
+          verb_type: verb.verb_type,
+          pattern: verb.pattern,
+          ed_sound: verb.ed_sound,
+          note: verb.note,
+          example_text: verb.example_text,
+          image_url: verb.image_url,
+          status: 'En repaso',
+        },
+        mode
+      );
+      added.push(created);
     }
-    return remaining;
+    return [...currentVerbs, ...added];
   }
 
-  writeLocalVerbs(remaining);
-  return remaining;
+  let nextId = currentVerbs.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+  const now = new Date().toISOString();
+  const restored: VerbCard[] = missing.map((v) => ({
+    ...v,
+    id: nextId++,
+    status: 'En repaso',
+    created_at: now,
+    updated_at: now,
+  }));
+
+  const merged = [...currentVerbs, ...restored];
+  writeLocalVerbs(merged);
+  return merged;
 }
 
 export async function resetMasteredToReview(

@@ -18,14 +18,15 @@ import { VerbFormModal } from './components/VerbFormModal';
 import { VerbLibrary } from './components/VerbLibrary';
 import {
   createVerb,
-  deleteMasteredVerbs,
   deleteVerb,
   loadVerbs,
   resetMasteredToReview,
+  restoreMissingBaseVerbs,
   reviewVerb,
   updateVerb,
   type StorageMode,
 } from './services/api';
+import { buildInitialExcelVerbs } from './data/excelVerbs';
 import type { CreateVerbInput, VerbCard, VerbStatus } from './types/card';
 
 type TabView = 'train' | 'library';
@@ -38,6 +39,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabView>('train');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVerb, setEditingVerb] = useState<VerbCard | null>(null);
+  const [sessionVersion, setSessionVersion] = useState(0);
 
   useEffect(() => {
     void (async () => {
@@ -88,21 +90,23 @@ export function App() {
     setVerbs((prev) => prev.filter((v) => v.id !== id));
   }
 
-  async function handleDeleteMastered() {
-    if (stats.mastered === 0) return;
-    if (
-      !window.confirm(
-        `¿Eliminar los ${stats.mastered} verbos que ya tienes marcados como "Dominado"?`
-      )
-    ) {
-      return;
-    }
+  const missingBaseCount = useMemo(() => {
+    const existing = new Set(verbs.map((v) => v.present_form.trim().toLowerCase()));
+    return buildInitialExcelVerbs().filter(
+      (v) => !existing.has(v.present_form.trim().toLowerCase())
+    ).length;
+  }, [verbs]);
+
+  async function handleRestoreMissingVerbs() {
+    if (missingBaseCount === 0) return;
     setError(null);
     try {
-      const remaining = await deleteMasteredVerbs(verbs, storageMode);
-      setVerbs(remaining);
+      const merged = await restoreMissingBaseVerbs(verbs, storageMode);
+      setVerbs(merged);
+      setSessionVersion((v) => v + 1);
+      setActiveTab('train');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudieron borrar los verbos dominados');
+      setError(err instanceof Error ? err.message : 'No se pudieron recuperar los verbos');
     }
   }
 
@@ -110,7 +114,7 @@ export function App() {
     if (stats.mastered === 0) return;
     if (
       !window.confirm(
-        `¿Pasar tus ${stats.mastered} verbos dominados de nuevo a "En repaso" para volver a estudiarlos todos?`
+        `¿Quitar el estado "Dominado" de tus ${stats.mastered} verbos para volver a estudiarlos todos? No se eliminará ningún verbo ni imagen.`
       )
     ) {
       return;
@@ -119,6 +123,7 @@ export function App() {
     try {
       const updated = await resetMasteredToReview(verbs, storageMode);
       setVerbs(updated);
+      setSessionVersion((v) => v + 1);
       setActiveTab('train');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudieron reiniciar los verbos');
@@ -243,27 +248,27 @@ export function App() {
           </div>
 
           <div className="tab-actions">
+            {missingBaseCount > 0 && (
+              <button
+                type="button"
+                className="btn-primary btn-sm"
+                onClick={() => void handleRestoreMissingVerbs()}
+                title="Recuperar los verbos que faltan en tu biblioteca para volver a estudiarlos"
+              >
+                <ArrowPathIcon className="icon-sm" />
+                Recuperar verbos (+{missingBaseCount})
+              </button>
+            )}
             {stats.mastered > 0 && (
-              <>
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  onClick={() => void handleRestudyAllMastered()}
-                  title="Volver a estudiar todos los verbos que ya dominaste"
-                >
-                  <ArrowPathIcon className="icon-sm" />
-                  Volver a estudiar dominados ({stats.mastered})
-                </button>
-                <button
-                  type="button"
-                  className="btn-danger-soft btn-sm"
-                  onClick={() => void handleDeleteMastered()}
-                  title="Eliminar todos los verbos marcados como Dominado"
-                >
-                  <TrashIcon className="icon-sm" />
-                  Borrar dominados ({stats.mastered})
-                </button>
-              </>
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={() => void handleRestudyAllMastered()}
+                title="Quitar el estado Dominado para volver a estudiar todos tus verbos"
+              >
+                <TrashIcon className="icon-sm" />
+                Limpiar dominados ({stats.mastered})
+              </button>
             )}
           </div>
         </nav>
@@ -277,6 +282,7 @@ export function App() {
         ) : activeTab === 'train' ? (
           <TrainingArena
             verbs={verbs}
+            sessionVersion={sessionVersion}
             onReview={handleReview}
             onEditVerb={openEditModal}
           />

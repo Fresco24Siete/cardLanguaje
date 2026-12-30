@@ -25,6 +25,7 @@ type DeckFilter = 'priority' | 'all' | 'irregular' | 'regular' | 'with_image';
 
 interface TrainingArenaProps {
   verbs: VerbCard[];
+  sessionVersion: number;
   onReview: (id: number, status: VerbStatus, correct: boolean) => Promise<void>;
   onEditVerb: (verb: VerbCard) => void;
 }
@@ -51,7 +52,7 @@ function readSavedFrequency(): number {
   }
 }
 
-export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProps) {
+export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: TrainingArenaProps) {
   const [mode, setMode] = useState<TrainingMode>('image_guess');
   const [deckFilter, setDeckFilter] = useState<DeckFilter>('priority');
   const [masteredEvery, setMasteredEvery] = useState<number>(() => readSavedFrequency());
@@ -159,7 +160,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
   useEffect(() => {
     startNewSession(filteredPool, masteredEvery);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deckFilter, verbs.length, masteredEvery]);
+  }, [deckFilter, verbs.length, masteredEvery, sessionVersion]);
 
   const currentVerb = queueIds[currentIndex] ? verbMap.get(queueIds[currentIndex]) ?? null : null;
   const sessionDone = queueIds.length > 0 && currentIndex >= queueIds.length;
