@@ -1,4 +1,22 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowPathIcon,
+  ArrowRightIcon,
+  ArrowsRightLeftIcon,
+  CheckCircleIcon,
+  EyeIcon,
+  FireIcon,
+  LightBulbIcon,
+  PencilSquareIcon,
+  PhotoIcon,
+  PlusIcon,
+  RectangleStackIcon,
+  SpeakerWaveIcon,
+  TrophyIcon,
+  XCircleIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
+import { CheckCircleIcon as CheckCircleSolid, XCircleIcon as XCircleSolid } from '@heroicons/react/20/solid';
 import type { VerbCard, VerbStatus } from '../types/card';
 import { isVerbAnswerMatch, speakEnglish, splitHighlightedText } from '../utils/helpers';
 
@@ -72,7 +90,6 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
   }, [verbs, deckFilter]);
 
   function startNewSession(pool: VerbCard[]) {
-    // En prioridad, poner primero "Por reforzar", luego "En repaso" barajados
     if (deckFilter === 'priority') {
       const reinforce = shuffle(pool.filter((v) => v.status === 'Por reforzar'));
       const review = shuffle(pool.filter((v) => v.status === 'En repaso'));
@@ -99,6 +116,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
 
   const currentVerb = queueIds[currentIndex] ? verbMap.get(queueIds[currentIndex]) ?? null : null;
   const sessionDone = queueIds.length > 0 && currentIndex >= queueIds.length;
+  const progressPct = queueIds.length > 0 ? Math.min(100, Math.round((currentIndex / queueIds.length) * 100)) : 0;
 
   async function handleRate(status: VerbStatus, correct: boolean) {
     if (!currentVerb) return;
@@ -110,7 +128,6 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
       setStreak((s) => s + 1);
     } else {
       setStreak(0);
-      // Repetir este verbo 3 tarjetas más adelante en la misma sesión para reforzar memoria
       setQueueIds((prev) => {
         const next = [...prev];
         const insertPos = Math.min(currentIndex + 3, next.length);
@@ -225,7 +242,8 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
               setShowHint(false);
             }}
           >
-            🖼️ Solo Imagen (sin traducción)
+            <PhotoIcon className="icon-sm" />
+            Solo Imagen
           </button>
           <button
             type="button"
@@ -238,7 +256,8 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
               setShowHint(false);
             }}
           >
-            🃏 Flashcards
+            <RectangleStackIcon className="icon-sm" />
+            Flashcards
           </button>
           <button
             type="button"
@@ -251,7 +270,8 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
               setShowHint(false);
             }}
           >
-            ⌨️ Escribir Presente y Pasado
+            <PencilSquareIcon className="icon-sm" />
+            Presente y Pasado
           </button>
         </div>
 
@@ -262,44 +282,55 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
             onChange={(e) => setDeckFilter(e.target.value as DeckFilter)}
           >
             <option value="priority">
-              🎯 Prioridad (Por reforzar / En repaso: {urgentCount})
+              Prioridad: Por reforzar / En repaso ({urgentCount})
             </option>
-            <option value="all">📚 Todos los verbos ({verbs.length})</option>
+            <option value="all">Todos los verbos ({verbs.length})</option>
             <option value="irregular">
-              ⚡ Solo Irregulares ({verbs.filter((v) => v.verb_type === 'irregular').length})
+              Solo Irregulares ({verbs.filter((v) => v.verb_type === 'irregular').length})
             </option>
             <option value="regular">
-              📏 Solo Regulares ({verbs.filter((v) => v.verb_type === 'regular').length})
+              Solo Regulares ({verbs.filter((v) => v.verb_type === 'regular').length})
             </option>
-            <option value="with_image">🖼️ Solo con imagen ({withImageCount})</option>
+            <option value="with_image">Solo con imagen ({withImageCount})</option>
           </select>
           <button
             type="button"
             className="btn-secondary btn-sm"
             onClick={() => startNewSession(filteredPool)}
           >
-            🔀 Barajar
+            <ArrowsRightLeftIcon className="icon-sm" />
+            Barajar
           </button>
         </div>
       </div>
 
-      <div className="session-bar">
-        <span>
-          Tarjeta{' '}
-          <strong>
-            {Math.min(currentIndex + 1, queueIds.length)} / {queueIds.length}
-          </strong>
-        </span>
-        <span>
-          Repasadas hoy: <strong>{sessionReviewed}</strong>
-        </span>
-        <span>
-          Aciertos:{' '}
-          <strong>
-            {sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0}%
-          </strong>
-        </span>
-        <span className="streak-pill">🔥 Racha: {streak}</span>
+      <div className="session-panel">
+        <div className="session-bar">
+          <div className="session-metrics">
+            <span>
+              Tarjeta{' '}
+              <strong>
+                {Math.min(currentIndex + 1, queueIds.length)} / {queueIds.length}
+              </strong>
+            </span>
+            <span>
+              Repasadas: <strong>{sessionReviewed}</strong>
+            </span>
+            <span>
+              Precisión:{' '}
+              <strong>
+                {sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0}%
+              </strong>
+            </span>
+          </div>
+          <span className="streak-pill">
+            <FireIcon className="icon-sm" />
+            Racha: {streak}
+          </span>
+        </div>
+        <div className="progress-track" aria-hidden="true">
+          <div className="progress-fill" style={{ width: `${progressPct}%` }} />
+        </div>
       </div>
 
       {filteredPool.length === 0 ? (
@@ -307,33 +338,32 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
           <h3>No hay verbos en este filtro</h3>
           <p>
             {deckFilter === 'with_image'
-              ? 'Aún no has subido imágenes a tus verbos. Puedes subir una desde "+ Subir palabra" o editar cualquier verbo.'
+              ? 'Aún no has subido imágenes a tus verbos. Puedes subir una desde "Subir palabra" o editar cualquier verbo.'
               : 'Agrega tu primer verbo para comenzar a entrenar.'}
           </p>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => setDeckFilter('all')}
-          >
+          <button type="button" className="btn-primary" onClick={() => setDeckFilter('all')}>
             Ver todos los verbos
           </button>
         </div>
       ) : sessionDone ? (
         <div className="empty-state">
-          <div className="celebration">🎉</div>
+          <div className="celebration-badge" aria-hidden="true">
+            <TrophyIcon className="icon-xl" />
+          </div>
           <h3>¡Sesión completada!</h3>
           <p>
             Repasaste <strong>{sessionReviewed}</strong> tarjetas con{' '}
             <strong>
               {sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0}%
             </strong>{' '}
-            de aciertos.
+            de precisión.
           </p>
           <button
             type="button"
             className="btn-primary"
             onClick={() => startNewSession(filteredPool)}
           >
+            <ArrowPathIcon className="icon-sm" />
             Iniciar otra ronda
           </button>
         </div>
@@ -344,7 +374,9 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
               <span className={`pill pill-${currentVerb.verb_type}`}>
                 {currentVerb.verb_type === 'irregular' ? 'Irregular' : 'Regular'}
               </span>
-              {currentVerb.ed_sound && <span className="pill pill-neutral">-ed {currentVerb.ed_sound}</span>}
+              {currentVerb.ed_sound && (
+                <span className="pill pill-neutral">-ed {currentVerb.ed_sound}</span>
+              )}
               <span className={`pill status-${currentVerb.status.replace(/\s+/g, '-').toLowerCase()}`}>
                 {currentVerb.status}
               </span>
@@ -354,13 +386,17 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
               className="btn-ghost btn-sm"
               onClick={() => onEditVerb(currentVerb)}
             >
-              📷 {currentVerb.image_url ? 'Editar / Imagen' : 'Subir imagen / texto'}
+              <PhotoIcon className="icon-sm" />
+              {currentVerb.image_url ? 'Editar / Imagen' : 'Subir imagen'}
             </button>
           </div>
 
           {currentVerb.image_url && (
             <div className={mode === 'image_guess' ? 'study-image-wrap study-image-hero' : 'study-image-wrap'}>
-              <img src={currentVerb.image_url} alt={mode === 'image_guess' ? 'Adivina el verbo' : currentVerb.present_form} />
+              <img
+                src={currentVerb.image_url}
+                alt={mode === 'image_guess' ? 'Adivina el verbo' : currentVerb.present_form}
+              />
             </div>
           )}
 
@@ -373,11 +409,13 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
           ) : (
             <div className="study-prompt study-prompt-compact">
               <span className="prompt-label">
-                Mira la imagen y escribe los posibles verbos en inglés (presente o pasado)
+                Observa la imagen y escribe los posibles verbos en inglés (presente o pasado)
               </span>
               {showHint && !guessChecked && (
                 <span className="pattern-tag">
-                  💡 Pista: empieza con &ldquo;{currentVerb.present_form[0]}...&rdquo; · Pasado con &ldquo;{currentVerb.past_form[0]}...&rdquo;
+                  <LightBulbIcon className="icon-sm" />
+                  Empieza con &ldquo;{currentVerb.present_form[0]}...&rdquo; · Pasado con &ldquo;
+                  {currentVerb.past_form[0]}...&rdquo;
                 </span>
               )}
             </div>
@@ -391,7 +429,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                     <input
                       type="text"
                       autoFocus
-                      placeholder="Escribe posibles verbos (ej. buy, shop, bought) y pulsa Enter o +"
+                      placeholder="Escribe posibles verbos (ej. buy, shop, bought) y pulsa Enter"
                       value={guessInput}
                       onChange={(e) => setGuessInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -410,7 +448,8 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                       onClick={() => addGuessCandidate(guessInput)}
                       disabled={!guessInput.trim()}
                     >
-                      + Agregar
+                      <PlusIcon className="icon-sm" />
+                      Agregar
                     </button>
                   </div>
 
@@ -424,7 +463,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                             aria-label={`Quitar ${word}`}
                             onClick={() => removeGuessCandidate(word)}
                           >
-                            ✕
+                            <XMarkIcon className="icon-sm" />
                           </button>
                         </span>
                       ))}
@@ -437,13 +476,15 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                       className="btn-ghost"
                       onClick={() => setShowHint(true)}
                     >
-                      💡 Pista de letra
+                      <LightBulbIcon className="icon-sm" />
+                      Pista de letra
                     </button>
                     <button
                       type="submit"
                       className="btn-primary"
                       disabled={guessList.length === 0 && !guessInput.trim()}
                     >
+                      <CheckCircleIcon className="icon-sm" />
                       Verificar posibles verbos
                     </button>
                   </div>
@@ -451,33 +492,42 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
               ) : (
                 <div className="typing-feedback">
                   <div className={`feedback-banner ${guessChecked.anyMatch ? 'ok' : 'bad'}`}>
-                    {guessChecked.matchedPresent && guessChecked.matchedPast ? (
-                      <span>🎯 ¡Excelente! Acertaste tanto Presente como Pasado</span>
-                    ) : guessChecked.anyMatch ? (
-                      <span>
-                        ✅ ¡Bien! Acertaste el {guessChecked.matchedPresent ? 'Presente' : 'Pasado'}
-                      </span>
-                    ) : (
-                      <span>❌ Ninguno de tus intentos coincidió con este verbo</span>
-                    )}
+                    <span className="feedback-banner-text">
+                      {guessChecked.anyMatch ? (
+                        <CheckCircleSolid className="icon" />
+                      ) : (
+                        <XCircleSolid className="icon" />
+                      )}
+                      {guessChecked.matchedPresent && guessChecked.matchedPast
+                        ? '¡Excelente! Acertaste tanto Presente como Pasado'
+                        : guessChecked.anyMatch
+                          ? `¡Bien! Acertaste el ${guessChecked.matchedPresent ? 'Presente' : 'Pasado'}`
+                          : 'Ninguno de tus intentos coincidió con este verbo'}
+                    </span>
                     <button
                       type="button"
                       className="audio-btn"
                       onClick={() => speakEnglish(`${currentVerb.present_form}. ${currentVerb.past_form}`)}
                     >
-                      🔊
+                      <SpeakerWaveIcon className="icon-sm" />
+                      Escuchar
                     </button>
                   </div>
 
                   <div className="guess-results-box">
-                    <span className="guess-results-label">Tus intentos:</span>
+                    <span className="guess-results-label">Tus intentos</span>
                     <div className="guess-chips">
                       {guessChecked.results.map((item, idx) => (
                         <span
                           key={`${item.word}-${idx}`}
                           className={`guess-chip ${item.match === 'none' ? 'guess-chip-bad' : 'guess-chip-ok'}`}
                         >
-                          {item.match === 'none' ? '✗' : '✓'} {item.word}
+                          {item.match === 'none' ? (
+                            <XCircleSolid className="icon-sm" />
+                          ) : (
+                            <CheckCircleSolid className="icon-sm" />
+                          )}
+                          {item.word}
                           {item.match === 'both' && <small>Presente / Pasado</small>}
                           {item.match === 'present' && <small>Presente</small>}
                           {item.match === 'past' && <small>Pasado</small>}
@@ -494,9 +544,10 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                         <button
                           type="button"
                           className="audio-btn"
+                          title="Escuchar presente"
                           onClick={() => speakEnglish(currentVerb.present_form)}
                         >
-                          🔊
+                          <SpeakerWaveIcon className="icon-sm" />
                         </button>
                       </div>
                     </div>
@@ -507,9 +558,10 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                         <button
                           type="button"
                           className="audio-btn"
+                          title="Escuchar pasado"
                           onClick={() => speakEnglish(currentVerb.past_form)}
                         >
-                          🔊
+                          <SpeakerWaveIcon className="icon-sm" />
                         </button>
                       </div>
                     </div>
@@ -528,7 +580,8 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                           className="audio-btn"
                           onClick={() => speakEnglish(currentVerb.example_text, 0.88)}
                         >
-                          🔊 Escuchar
+                          <SpeakerWaveIcon className="icon-sm" />
+                          Escuchar
                         </button>
                       </div>
                       <p>
@@ -549,7 +602,12 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                     </div>
                   )}
 
-                  {currentVerb.note && <p className="study-note">💡 {currentVerb.note}</p>}
+                  {currentVerb.note && (
+                    <p className="study-note">
+                      <LightBulbIcon className="icon" />
+                      <span>{currentVerb.note}</span>
+                    </p>
+                  )}
 
                   <div className="rating-bar">
                     <button
@@ -557,7 +615,10 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                       className="rate-btn rate-again"
                       onClick={() => void handleRate('Por reforzar', false)}
                     >
-                      😅 Repetir pronto
+                      <span className="rate-btn-title">
+                        <ArrowPathIcon className="icon-sm" />
+                        Repetir pronto
+                      </span>
                       <small>Por reforzar</small>
                     </button>
                     <button
@@ -565,7 +626,10 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                       className="rate-btn rate-hard"
                       onClick={() => void handleRate('En repaso', guessChecked.anyMatch)}
                     >
-                      🤔 En repaso
+                      <span className="rate-btn-title">
+                        <LightBulbIcon className="icon-sm" />
+                        En repaso
+                      </span>
                       <small>Seguir practicando</small>
                     </button>
                     <button
@@ -573,7 +637,10 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                       className="rate-btn rate-easy"
                       onClick={() => void handleRate('Dominado', true)}
                     >
-                      ✅ ¡Lo dominé!
+                      <span className="rate-btn-title">
+                        <CheckCircleIcon className="icon-sm" />
+                        Lo dominé
+                      </span>
                       <small>Siguiente imagen</small>
                     </button>
                   </div>
@@ -591,6 +658,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                     speakEnglish(`${currentVerb.present_form}. ${currentVerb.past_form}`);
                   }}
                 >
+                  <EyeIcon className="icon" />
                   Mostrar Presente y Pasado
                 </button>
               </div>
@@ -607,7 +675,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                         title="Escuchar presente"
                         onClick={() => speakEnglish(currentVerb.present_form)}
                       >
-                        🔊
+                        <SpeakerWaveIcon className="icon-sm" />
                       </button>
                     </div>
                   </div>
@@ -621,7 +689,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                         title="Escuchar pasado"
                         onClick={() => speakEnglish(currentVerb.past_form)}
                       >
-                        🔊
+                        <SpeakerWaveIcon className="icon-sm" />
                       </button>
                     </div>
                   </div>
@@ -637,7 +705,8 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                         title="Escuchar oración"
                         onClick={() => speakEnglish(currentVerb.example_text, 0.88)}
                       >
-                        🔊 Escuchar
+                        <SpeakerWaveIcon className="icon-sm" />
+                        Escuchar
                       </button>
                     </div>
                     <p>
@@ -658,7 +727,12 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                   </div>
                 )}
 
-                {currentVerb.note && <p className="study-note">💡 {currentVerb.note}</p>}
+                {currentVerb.note && (
+                  <p className="study-note">
+                    <LightBulbIcon className="icon" />
+                    <span>{currentVerb.note}</span>
+                  </p>
+                )}
 
                 <div className="rating-bar">
                   <button
@@ -666,7 +740,10 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                     className="rate-btn rate-again"
                     onClick={() => void handleRate('Por reforzar', false)}
                   >
-                    😅 Olvidé
+                    <span className="rate-btn-title">
+                      <XCircleIcon className="icon-sm" />
+                      Olvidé
+                    </span>
                     <small>Repetir pronto</small>
                   </button>
                   <button
@@ -674,7 +751,10 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                     className="rate-btn rate-hard"
                     onClick={() => void handleRate('En repaso', true)}
                   >
-                    🤔 Me costó
+                    <span className="rate-btn-title">
+                      <ArrowPathIcon className="icon-sm" />
+                      Me costó
+                    </span>
                     <small>En repaso</small>
                   </button>
                   <button
@@ -682,7 +762,10 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                     className="rate-btn rate-easy"
                     onClick={() => void handleRate('Dominado', true)}
                   >
-                    ✅ ¡Lo sé!
+                    <span className="rate-btn-title">
+                      <CheckCircleIcon className="icon-sm" />
+                      Lo sé
+                    </span>
                     <small>Dominado</small>
                   </button>
                 </div>
@@ -697,15 +780,17 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                     type="text"
                     autoFocus
                     disabled={Boolean(checked)}
-                    placeholder={showHint ? `Empieza con "${currentVerb.present_form[0]}..."` : 'Escribe en presente'}
+                    placeholder={
+                      showHint ? `Empieza con "${currentVerb.present_form[0]}..."` : 'Escribe en presente'
+                    }
                     value={presentInput}
                     onChange={(e) => setPresentInput(e.target.value)}
-                    className={
-                      checked ? (checked.presentOk ? 'input-ok' : 'input-bad') : ''
-                    }
+                    className={checked ? (checked.presentOk ? 'input-ok' : 'input-bad') : ''}
                   />
                   {checked && !checked.presentOk && (
-                    <span className="correction">Correcto: <strong>{currentVerb.present_form}</strong></span>
+                    <span className="correction">
+                      Correcto: <strong>{currentVerb.present_form}</strong>
+                    </span>
                   )}
                 </label>
 
@@ -714,49 +799,55 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                   <input
                     type="text"
                     disabled={Boolean(checked)}
-                    placeholder={showHint ? `Empieza con "${currentVerb.past_form[0]}..."` : 'Escribe en pasado'}
+                    placeholder={
+                      showHint ? `Empieza con "${currentVerb.past_form[0]}..."` : 'Escribe en pasado'
+                    }
                     value={pastInput}
                     onChange={(e) => setPastInput(e.target.value)}
-                    className={
-                      checked ? (checked.pastOk ? 'input-ok' : 'input-bad') : ''
-                    }
+                    className={checked ? (checked.pastOk ? 'input-ok' : 'input-bad') : ''}
                   />
                   {checked && !checked.pastOk && (
-                    <span className="correction">Correcto: <strong>{currentVerb.past_form}</strong></span>
+                    <span className="correction">
+                      Correcto: <strong>{currentVerb.past_form}</strong>
+                    </span>
                   )}
                 </label>
               </div>
 
               {!checked ? (
                 <div className="typing-actions">
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => setShowHint(true)}
-                  >
-                    💡 Pista
+                  <button type="button" className="btn-ghost" onClick={() => setShowHint(true)}>
+                    <LightBulbIcon className="icon-sm" />
+                    Pista
                   </button>
                   <button type="submit" className="btn-primary">
+                    <CheckCircleIcon className="icon-sm" />
                     Comprobar
                   </button>
                 </div>
               ) : (
                 <div className="typing-feedback">
                   <div className={`feedback-banner ${checked.presentOk && checked.pastOk ? 'ok' : 'bad'}`}>
-                    {checked.presentOk && checked.pastOk ? (
-                      <span>🎯 ¡Exacto! {currentVerb.present_form} → {currentVerb.past_form}</span>
-                    ) : (
-                      <span>
-                        ✍️ Repasa: <strong>{currentVerb.present_form}</strong> →{' '}
-                        <strong>{currentVerb.past_form}</strong>
-                      </span>
-                    )}
+                    <span className="feedback-banner-text">
+                      {checked.presentOk && checked.pastOk ? (
+                        <>
+                          <CheckCircleSolid className="icon" />
+                          ¡Exacto! {currentVerb.present_form} → {currentVerb.past_form}
+                        </>
+                      ) : (
+                        <>
+                          <XCircleSolid className="icon" />
+                          Repasa: <strong>{currentVerb.present_form}</strong> →{' '}
+                          <strong>{currentVerb.past_form}</strong>
+                        </>
+                      )}
+                    </span>
                     <button
                       type="button"
                       className="audio-btn"
                       onClick={() => speakEnglish(`${currentVerb.present_form}. ${currentVerb.past_form}`)}
                     >
-                      🔊
+                      <SpeakerWaveIcon className="icon-sm" />
                     </button>
                   </div>
 
@@ -780,7 +871,12 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                     </div>
                   )}
 
-                  {currentVerb.note && <p className="study-note">💡 {currentVerb.note}</p>}
+                  {currentVerb.note && (
+                    <p className="study-note">
+                      <LightBulbIcon className="icon" />
+                      <span>{currentVerb.note}</span>
+                    </p>
+                  )}
 
                   <div className="typing-next">
                     {checked.presentOk && checked.pastOk ? (
@@ -789,7 +885,8 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                         className="btn-primary"
                         onClick={() => void handleRate('Dominado', true)}
                       >
-                        Siguiente verbo →
+                        Siguiente verbo
+                        <ArrowRightIcon className="icon-sm" />
                       </button>
                     ) : (
                       <>
@@ -798,14 +895,16 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                           className="btn-danger-soft"
                           onClick={() => void handleRate('Por reforzar', false)}
                         >
-                          Repetir pronto →
+                          Repetir pronto
+                          <ArrowRightIcon className="icon-sm" />
                         </button>
                         <button
                           type="button"
                           className="btn-secondary"
                           onClick={() => void handleRate('En repaso', false)}
                         >
-                          Dejar en repaso →
+                          Dejar en repaso
+                          <ArrowRightIcon className="icon-sm" />
                         </button>
                       </>
                     )}

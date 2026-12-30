@@ -1,4 +1,14 @@
 import { useMemo, useState } from 'react';
+import {
+  ArrowLongRightIcon,
+  LightBulbIcon,
+  MagnifyingGlassIcon,
+  PencilSquareIcon,
+  PhotoIcon,
+  PlusIcon,
+  SpeakerWaveIcon,
+  TrashIcon,
+} from '@heroicons/react/24/outline';
 import type { VerbCard, VerbStatus, VerbType } from '../types/card';
 import { speakEnglish, splitHighlightedText } from '../utils/helpers';
 
@@ -34,13 +44,16 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
   return (
     <section className="library-shell">
       <div className="library-toolbar">
-        <input
-          type="search"
-          className="search-input"
-          placeholder="Buscar por presente, pasado, español o texto..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <div className="search-wrap">
+          <MagnifyingGlassIcon className="icon search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            className="search-input"
+            placeholder="Buscar por presente, pasado, español o texto..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
         <select
           aria-label="Filtrar por tipo"
           value={typeFilter}
@@ -66,6 +79,7 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
             checked={onlyWithImage}
             onChange={(e) => setOnlyWithImage(e.target.checked)}
           />
+          <PhotoIcon className="icon-sm" />
           <span>Con imagen</span>
         </label>
       </div>
@@ -75,7 +89,8 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
           Mostrando <strong>{filtered.length}</strong> de {verbs.length} verbos
         </span>
         <button type="button" className="btn-primary btn-sm" onClick={onAddNew}>
-          + Subir nuevo verbo
+          <PlusIcon className="icon-sm" />
+          Subir nuevo verbo
         </button>
       </div>
 
@@ -109,7 +124,7 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
                     title="Escuchar pronunciación"
                     onClick={() => speakEnglish(`${verb.present_form}. ${verb.past_form}`)}
                   >
-                    🔊
+                    <SpeakerWaveIcon className="icon-sm" />
                   </button>
                 </div>
 
@@ -118,7 +133,7 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
                     <small>Presente</small>
                     <strong>{verb.present_form}</strong>
                   </div>
-                  <span className="arrow">→</span>
+                  <ArrowLongRightIcon className="icon arrow-icon" aria-hidden="true" />
                   <div>
                     <small>Pasado</small>
                     <strong className="past-accent">{verb.past_form}</strong>
@@ -142,7 +157,12 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
                   </p>
                 )}
 
-                {verb.note && <small className="verb-note">💡 {verb.note}</small>}
+                {verb.note && (
+                  <small className="verb-note">
+                    <LightBulbIcon className="icon-sm" />
+                    <span>{verb.note}</span>
+                  </small>
+                )}
 
                 <div className="verb-card-actions">
                   <button
@@ -150,13 +170,24 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
                     className="btn-secondary btn-sm"
                     onClick={() => onEdit(verb)}
                   >
-                    {verb.image_url ? 'Editar' : '📷 Subir imagen / Editar'}
+                    {verb.image_url ? (
+                      <>
+                        <PencilSquareIcon className="icon-sm" />
+                        Editar
+                      </>
+                    ) : (
+                      <>
+                        <PhotoIcon className="icon-sm" />
+                        Subir imagen
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"
                     className="btn-danger-ghost btn-sm"
                     onClick={() => void onDelete(verb.id)}
                   >
+                    <TrashIcon className="icon-sm" />
                     Eliminar
                   </button>
                 </div>

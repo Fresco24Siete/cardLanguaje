@@ -180,7 +180,7 @@ export const EXCEL_VERB_IMAGES: Record<string, string> = {
   "See": "/verbs/see.png",
   "Fall": "/verbs/fall.png",
   "Keep": "/verbs/keep.png",
-  "Mean": "/verbs/mean.png",
+  "Mean": "/verbs/mean.jpg",
   "Meet": "/verbs/meet.png",
   "Send": "/verbs/send.png",
   "Lend": "/verbs/lend.png",

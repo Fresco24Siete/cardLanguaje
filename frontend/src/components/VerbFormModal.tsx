@@ -1,4 +1,11 @@
 import { ChangeEvent, DragEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  ArrowUpTrayIcon,
+  CheckIcon,
+  PhotoIcon,
+  TrashIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
 import type { CreateVerbInput, VerbCard, VerbStatus, VerbType } from '../types/card';
 import { compressImageFile, splitHighlightedText } from '../utils/helpers';
 
@@ -112,7 +119,7 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
-            ✕
+            <XMarkIcon className="icon" />
           </button>
         </div>
 
@@ -215,6 +222,7 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
                       className="btn-secondary btn-sm"
                       onClick={() => fileInputRef.current?.click()}
                     >
+                      <PhotoIcon className="icon-sm" />
                       Cambiar imagen
                     </button>
                     <button
@@ -222,13 +230,16 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
                       className="btn-danger-ghost btn-sm"
                       onClick={() => setImageUrl('')}
                     >
+                      <TrashIcon className="icon-sm" />
                       Quitar
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="dropzone-empty">
-                  <span className="dropzone-icon">🖼️</span>
+                  <div className="dropzone-icon-wrap" aria-hidden="true">
+                    <ArrowUpTrayIcon className="icon-lg" />
+                  </div>
                   <strong>Haz clic o arrastra una imagen aquí</strong>
                   <small>PNG, JPG o WebP — se optimiza automáticamente</small>
                 </div>
@@ -266,6 +277,7 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
               Cancelar
             </button>
             <button type="submit" className="btn-primary" disabled={saving}>
+              <CheckIcon className="icon-sm" />
               {saving ? 'Guardando...' : editingVerb ? 'Guardar cambios' : 'Agregar al entrenamiento'}
             </button>
           </div>

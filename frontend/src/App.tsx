@@ -1,9 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+  AcademicCapIcon,
+  ArrowPathIcon,
+  BookOpenIcon,
+  CheckBadgeIcon,
+  ClockIcon,
+  CloudIcon,
+  ComputerDesktopIcon,
+  ExclamationTriangleIcon,
+  PlusIcon,
+  SparklesIcon,
+  Squares2X2Icon,
+  TrashIcon,
+} from '@heroicons/react/24/outline';
 import { TrainingArena } from './components/TrainingArena';
 import { VerbFormModal } from './components/VerbFormModal';
 import { VerbLibrary } from './components/VerbLibrary';
 import {
   createVerb,
+  deleteMasteredVerbs,
   deleteVerb,
   loadVerbs,
   resetExcelVerbs,
@@ -73,6 +88,24 @@ export function App() {
     setVerbs((prev) => prev.filter((v) => v.id !== id));
   }
 
+  async function handleDeleteMastered() {
+    if (stats.mastered === 0) return;
+    if (
+      !window.confirm(
+        `¿Eliminar los ${stats.mastered} verbos que ya tienes como "Dominado"? Podrás restaurar la lista del Excel en cualquier momento.`
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    try {
+      const remaining = await deleteMasteredVerbs(verbs, storageMode);
+      setVerbs(remaining);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron borrar los verbos dominados');
+    }
+  }
+
   function openNewModal() {
     setEditingVerb(null);
     setModalOpen(true);
@@ -100,10 +133,12 @@ export function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <span className="brand-logo">🧠</span>
+            <div className="brand-mark" aria-hidden="true">
+              <AcademicCapIcon className="icon-lg" />
+            </div>
             <div>
               <h1>CARDLENGUAJE</h1>
-              <p>Entrenamiento de Verbos en Inglés · Presente y Pasado</p>
+              <p>Entrenamiento Visual de Verbos · Presente y Pasado</p>
             </div>
           </div>
 
@@ -116,10 +151,16 @@ export function App() {
                   : 'Guardado automático en tu navegador (los 111 verbos del Excel cargados)'
               }
             >
-              ● {storageMode === 'api' ? 'API conectada' : 'Modo Local'}
+              {storageMode === 'api' ? (
+                <CloudIcon className="icon-sm" />
+              ) : (
+                <ComputerDesktopIcon className="icon-sm" />
+              )}
+              {storageMode === 'api' ? 'API conectada' : 'Modo Local'}
             </span>
             <button type="button" className="btn-primary" onClick={openNewModal}>
-              + Subir palabra / imagen
+              <PlusIcon className="icon-sm" />
+              Subir palabra
             </button>
           </div>
         </div>
@@ -128,26 +169,49 @@ export function App() {
       <main className="container">
         <section className="stats-grid" aria-label="Resumen de progreso">
           <div className="stat-card">
-            <span className="stat-label">Verbos cargados</span>
-            <strong className="stat-value">{stats.total}</strong>
-            <small>
-              {stats.irregular} irregulares · {stats.regular} regulares
-            </small>
+            <div className="stat-content">
+              <span className="stat-label">Verbos cargados</span>
+              <strong className="stat-value">{stats.total}</strong>
+              <small>
+                {stats.irregular} irregulares · {stats.regular} regulares
+              </small>
+            </div>
+            <div className="stat-icon stat-icon-indigo" aria-hidden="true">
+              <Squares2X2Icon className="icon-lg" />
+            </div>
           </div>
+
           <div className="stat-card stat-mastered">
-            <span className="stat-label">Dominados</span>
-            <strong className="stat-value">{stats.mastered}</strong>
-            <small>{stats.pct}% del total</small>
+            <div className="stat-content">
+              <span className="stat-label">Dominados</span>
+              <strong className="stat-value">{stats.mastered}</strong>
+              <small>{stats.pct}% del total</small>
+            </div>
+            <div className="stat-icon stat-icon-green" aria-hidden="true">
+              <CheckBadgeIcon className="icon-lg" />
+            </div>
           </div>
+
           <div className="stat-card stat-review">
-            <span className="stat-label">En repaso</span>
-            <strong className="stat-value">{stats.reviewing}</strong>
-            <small>Prioridad media</small>
+            <div className="stat-content">
+              <span className="stat-label">En repaso</span>
+              <strong className="stat-value">{stats.reviewing}</strong>
+              <small>Prioridad media</small>
+            </div>
+            <div className="stat-icon stat-icon-amber" aria-hidden="true">
+              <ClockIcon className="icon-lg" />
+            </div>
           </div>
+
           <div className="stat-card stat-reinforce">
-            <span className="stat-label">Por reforzar</span>
-            <strong className="stat-value">{stats.reinforce}</strong>
-            <small>Salen primero al entrenar</small>
+            <div className="stat-content">
+              <span className="stat-label">Por reforzar</span>
+              <strong className="stat-value">{stats.reinforce}</strong>
+              <small>Salen primero al entrenar</small>
+            </div>
+            <div className="stat-icon stat-icon-rose" aria-hidden="true">
+              <ExclamationTriangleIcon className="icon-lg" />
+            </div>
           </div>
         </section>
 
@@ -158,27 +222,43 @@ export function App() {
               className={activeTab === 'train' ? 'tab active' : 'tab'}
               onClick={() => setActiveTab('train')}
             >
-              🏋️ Entrenar ahora
+              <SparklesIcon className="icon" />
+              Entrenar ahora
             </button>
             <button
               type="button"
               className={activeTab === 'library' ? 'tab active' : 'tab'}
               onClick={() => setActiveTab('library')}
             >
-              📖 Mis Verbos ({verbs.length})
+              <BookOpenIcon className="icon" />
+              Mis Verbos ({verbs.length})
             </button>
           </div>
 
-          {storageMode === 'local' && (
-            <button
-              type="button"
-              className="btn-ghost btn-sm"
-              onClick={handleResetExcel}
-              title="Volver a los 111 verbos del archivo Excel"
-            >
-              ↺ Restaurar Excel
-            </button>
-          )}
+          <div className="tab-actions">
+            {stats.mastered > 0 && (
+              <button
+                type="button"
+                className="btn-danger-soft btn-sm"
+                onClick={() => void handleDeleteMastered()}
+                title="Eliminar todos los verbos marcados como Dominado"
+              >
+                <TrashIcon className="icon-sm" />
+                Borrar dominados ({stats.mastered})
+              </button>
+            )}
+            {storageMode === 'local' && (
+              <button
+                type="button"
+                className="btn-ghost btn-sm"
+                onClick={handleResetExcel}
+                title="Volver a los 111 verbos del archivo Excel"
+              >
+                <ArrowPathIcon className="icon-sm" />
+                Restaurar Excel
+              </button>
+            )}
+          </div>
         </nav>
 
         {error && <p className="error-banner">{error}</p>}

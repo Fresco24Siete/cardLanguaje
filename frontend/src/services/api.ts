@@ -15,17 +15,23 @@ function readLocalVerbs(): VerbCard[] {
       return seeded;
     }
     const parsed = JSON.parse(raw) as VerbCard[];
-    if (!Array.isArray(parsed) || parsed.length === 0) {
+    if (!Array.isArray(parsed)) {
       const seeded = buildInitialExcelVerbs();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
       return seeded;
     }
     // Rellenar automáticamente imágenes por defecto en verbos guardados sin imagen
+    // y actualizar rutas de imágenes corregidas (ej. Mean)
     let changed = false;
     const enriched = parsed.map((card) => {
-      if (!card.image_url && EXCEL_VERB_IMAGES[card.present_form]) {
+      const defaultImg = EXCEL_VERB_IMAGES[card.present_form];
+      if (!card.image_url && defaultImg) {
         changed = true;
-        return { ...card, image_url: EXCEL_VERB_IMAGES[card.present_form] };
+        return { ...card, image_url: defaultImg };
+      }
+      if (card.present_form === 'Mean' && card.image_url === '/verbs/mean.png' && defaultImg) {
+        changed = true;
+        return { ...card, image_url: defaultImg };
       }
       return card;
     });
@@ -210,6 +216,25 @@ export async function deleteVerb(id: number, mode: StorageMode): Promise<void> {
 
   const current = readLocalVerbs();
   writeLocalVerbs(current.filter((card) => card.id !== id));
+}
+
+export async function deleteMasteredVerbs(
+  verbs: VerbCard[],
+  mode: StorageMode
+): Promise<VerbCard[]> {
+  const mastered = verbs.filter((v) => v.status === 'Dominado');
+  const remaining = verbs.filter((v) => v.status !== 'Dominado');
+
+  if (mode === 'api') {
+    for (const card of mastered) {
+      const res = await fetch(`${API_URL}/cards/${card.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('No se pudieron eliminar todos los verbos dominados');
+    }
+    return remaining;
+  }
+
+  writeLocalVerbs(remaining);
+  return remaining;
 }
 
 export function resetExcelVerbs(): VerbCard[] {
