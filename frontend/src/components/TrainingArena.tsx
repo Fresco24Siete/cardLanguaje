@@ -57,6 +57,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
   const [deckFilter, setDeckFilter] = useState<DeckFilter>('priority');
   const [masteredEvery, setMasteredEvery] = useState<number>(() => readSavedFrequency());
   const [queueIds, setQueueIds] = useState<number[]>([]);
+  const [verifiedMasteredIds, setVerifiedMasteredIds] = useState<Set<number>>(() => new Set());
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
@@ -147,6 +148,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
       setQueueIds(shuffle(pool).map((v) => v.id));
     }
     setCurrentIndex(0);
+    setVerifiedMasteredIds(new Set());
     setFlipped(false);
     setPresentInput('');
     setPastInput('');
@@ -178,21 +180,42 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
       setStreak(0);
     }
 
-    // Re-programar el verbo según su resultado y la frecuencia configurada
+    const wasAlreadyMastered = currentVerb.status === 'Dominado';
+    const alreadyVerifiedInSession = verifiedMasteredIds.has(currentVerb.id);
+
+    // Re-programar el verbo evitando duplicados y bucles infinitos
     setQueueIds((prev) => {
-      const next = [...prev];
+      const head = prev.slice(0, currentIndex + 1);
+      // Eliminar cualquier copia futura del mismo verbo para evitar duplicados
+      const tail = prev.slice(currentIndex + 1).filter((id) => id !== currentVerb.id);
+
       if (status === 'Por reforzar') {
-        // Reaparece pronto (tras 3 verbos)
-        const insertPos = Math.min(currentIndex + 4, next.length);
-        next.splice(insertPos, 0, currentVerb.id);
+        const insertPos = Math.min(3, tail.length);
+        tail.splice(insertPos, 0, currentVerb.id);
       } else if (status === 'En repaso') {
-        // Reaparece tras 6 verbos
-        const insertPos = Math.min(currentIndex + 7, next.length);
-        next.splice(insertPos, 0, currentVerb.id);
-      } else if (status === 'Dominado' && masteredEvery > 0) {
-        // Si quedó bien, reaparece tras N verbos según la frecuencia elegida
-        const insertPos = Math.min(currentIndex + masteredEvery + 1, next.length);
-        next.splice(insertPos, 0, currentVerb.id);
+        const insertPos = Math.min(6, tail.length);
+        tail.splice(insertPos, 0, currentVerb.id);
+      } else if (
+        status === 'Dominado' &&
+        masteredEvery > 0 &&
+        !wasAlreadyMastered &&
+        !alreadyVerifiedInSession
+      ) {
+        // Solo 1 verificación diferida tras N verbos cuando recién lo dominas;
+        // si ya estaba dominado o ya pasó su verificación, no vuelve a repetirse en esta sesión.
+        const insertPos = Math.min(masteredEvery, tail.length);
+        tail.splice(insertPos, 0, currentVerb.id);
+      }
+
+      return [...head, ...tail];
+    });
+
+    setVerifiedMasteredIds((prev) => {
+      const next = new Set(prev);
+      if (status === 'Dominado') {
+        next.add(currentVerb.id);
+      } else {
+        next.delete(currentVerb.id);
       }
       return next;
     });
@@ -715,7 +738,11 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                         Lo dominé
                       </span>
                       <small>
-                        {masteredEvery > 0 ? `Vuelve en ${masteredEvery} verbos` : 'No repetir'}
+                        {masteredEvery > 0 &&
+                        currentVerb.status !== 'Dominado' &&
+                        !verifiedMasteredIds.has(currentVerb.id)
+                          ? `1 repaso en ${masteredEvery} verbos`
+                          : 'No se repite más'}
                       </small>
                     </button>
                   </div>
@@ -842,7 +869,11 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                       Lo sé
                     </span>
                     <small>
-                      {masteredEvery > 0 ? `Vuelve en ${masteredEvery} verbos` : 'Dominado'}
+                      {masteredEvery > 0 &&
+                      currentVerb.status !== 'Dominado' &&
+                      !verifiedMasteredIds.has(currentVerb.id)
+                        ? `1 repaso en ${masteredEvery} verbos`
+                        : 'No se repite más'}
                     </small>
                   </button>
                 </div>
