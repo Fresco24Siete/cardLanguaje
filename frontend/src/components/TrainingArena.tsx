@@ -39,16 +39,17 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
-const FREQ_STORAGE_KEY = 'cardlenguaje_mastered_freq_v1';
+const FREQ_STORAGE_KEY = 'cardlenguaje_mastered_freq_v2';
+const DEFAULT_MASTERED_FREQ = 30;
 
 function readSavedFrequency(): number {
   try {
     const raw = localStorage.getItem(FREQ_STORAGE_KEY);
-    if (raw === null) return 10;
+    if (raw === null) return DEFAULT_MASTERED_FREQ;
     const parsed = Number(raw);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 10;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_MASTERED_FREQ;
   } catch {
-    return 10;
+    return DEFAULT_MASTERED_FREQ;
   }
 }
 
@@ -116,15 +117,24 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
 
   function startNewSession(pool: VerbCard[], freq = masteredEvery) {
     if (deckFilter === 'priority') {
-      const reinforce = shuffle(pool.filter((v) => v.status === 'Por reforzar'));
-      const review = shuffle(pool.filter((v) => v.status === 'En repaso'));
-      const active = [...reinforce, ...review];
+      // 1. Por reforzar (menos repasados primero)
+      const reinforce = shuffle(pool.filter((v) => v.status === 'Por reforzar')).sort(
+        (a, b) => a.times_reviewed - b.times_reviewed
+      );
+      // 2. En repaso que NUNCA han salido (máxima prioridad para cubrir todo el vocabulario)
+      const unseenReview = shuffle(
+        pool.filter((v) => v.status === 'En repaso' && v.times_reviewed === 0)
+      );
+      // 3. En repaso que ya salieron alguna vez (los menos vistos primero)
+      const seenReview = shuffle(
+        pool.filter((v) => v.status === 'En repaso' && v.times_reviewed > 0)
+      ).sort((a, b) => a.times_reviewed - b.times_reviewed);
 
-      // Intercalar verbos ya dominados según la frecuencia elegida (ej. cada 10 verbos)
-      const masteredPool = shuffle(
-        verbs
-          .filter((v) => v.status === 'Dominado')
-          .sort((a, b) => (a.last_reviewed_at || '').localeCompare(b.last_reviewed_at || ''))
+      const active = [...reinforce, ...unseenReview, ...seenReview];
+
+      // Intercalar verbos ya dominados con frecuencia muy baja (los más antiguos primero)
+      const masteredPool = shuffle(verbs.filter((v) => v.status === 'Dominado')).sort((a, b) =>
+        (a.last_reviewed_at || '').localeCompare(b.last_reviewed_at || '')
       );
 
       if (active.length === 0) {
@@ -145,7 +155,15 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
         setQueueIds(active.map((v) => v.id));
       }
     } else {
-      setQueueIds(shuffle(pool).map((v) => v.id));
+      // En otros filtros también priorizar primero los que nunca han salido
+      const unseen = shuffle(pool.filter((v) => v.times_reviewed === 0));
+      const seenNonMastered = shuffle(
+        pool.filter((v) => v.times_reviewed > 0 && v.status !== 'Dominado')
+      );
+      const seenMastered = shuffle(
+        pool.filter((v) => v.times_reviewed > 0 && v.status === 'Dominado')
+      );
+      setQueueIds([...unseen, ...seenNonMastered, ...seenMastered].map((v) => v.id));
     }
     setCurrentIndex(0);
     setVerifiedMasteredIds(new Set());
@@ -383,10 +401,9 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
             value={masteredEvery}
             onChange={(e) => handleFrequencyChange(Number(e.target.value))}
           >
-            <option value={5}>Dominados: cada 5 verbos</option>
-            <option value={10}>Dominados: cada 10 verbos</option>
             <option value={15}>Dominados: cada 15 verbos</option>
-            <option value={25}>Dominados: cada 25 verbos</option>
+            <option value={30}>Dominados: cada 30 verbos (muy baja)</option>
+            <option value={50}>Dominados: cada 50 verbos (mínima)</option>
             <option value={0}>Dominados: no repetir</option>
           </select>
           <button
