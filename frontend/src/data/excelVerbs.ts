@@ -257,7 +257,7 @@ export function buildInitialExcelVerbs(): VerbCard[] {
     note: v.note,
     example_text: v.example,
     image_url: EXCEL_VERB_IMAGES[v.present] ?? '',
-    status: v.status,
+    status: 'En repaso',
     times_reviewed: 0,
     times_correct: 0,
     last_reviewed_at: null,

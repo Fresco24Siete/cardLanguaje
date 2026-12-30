@@ -2,7 +2,7 @@ import { buildInitialExcelVerbs, EXCEL_VERB_IMAGES } from '../data/excelVerbs';
 import type { CreateVerbInput, UpdateVerbInput, VerbCard, VerbStatus } from '../types/card';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api/v1';
-const STORAGE_KEY = 'cardlenguaje_verbs_v1';
+const STORAGE_KEY = 'cardlenguaje_verbs_v2';
 
 export type StorageMode = 'api' | 'local';
 
