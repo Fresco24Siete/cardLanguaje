@@ -237,8 +237,29 @@ export async function deleteMasteredVerbs(
   return remaining;
 }
 
-export function resetExcelVerbs(): VerbCard[] {
-  const seeded = buildInitialExcelVerbs();
-  writeLocalVerbs(seeded);
-  return seeded;
+export async function resetMasteredToReview(
+  verbs: VerbCard[],
+  mode: StorageMode
+): Promise<VerbCard[]> {
+  const now = new Date().toISOString();
+  if (mode === 'api') {
+    const updatedList: VerbCard[] = [];
+    for (const card of verbs) {
+      if (card.status === 'Dominado') {
+        const updated = await updateVerb(card.id, { status: 'En repaso' }, mode);
+        updatedList.push(updated);
+      } else {
+        updatedList.push(card);
+      }
+    }
+    return updatedList;
+  }
+
+  const next: VerbCard[] = verbs.map((card) =>
+    card.status === 'Dominado'
+      ? { ...card, status: 'En repaso', updated_at: now }
+      : card
+  );
+  writeLocalVerbs(next);
+  return next;
 }

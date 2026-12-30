@@ -38,9 +38,23 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
+const FREQ_STORAGE_KEY = 'cardlenguaje_mastered_freq_v1';
+
+function readSavedFrequency(): number {
+  try {
+    const raw = localStorage.getItem(FREQ_STORAGE_KEY);
+    if (raw === null) return 10;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 10;
+  } catch {
+    return 10;
+  }
+}
+
 export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProps) {
   const [mode, setMode] = useState<TrainingMode>('image_guess');
   const [deckFilter, setDeckFilter] = useState<DeckFilter>('priority');
+  const [masteredEvery, setMasteredEvery] = useState<number>(() => readSavedFrequency());
   const [queueIds, setQueueIds] = useState<number[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -89,12 +103,45 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
     }
   }, [verbs, deckFilter]);
 
-  function startNewSession(pool: VerbCard[]) {
+  function handleFrequencyChange(value: number) {
+    setMasteredEvery(value);
+    try {
+      localStorage.setItem(FREQ_STORAGE_KEY, String(value));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function startNewSession(pool: VerbCard[], freq = masteredEvery) {
     if (deckFilter === 'priority') {
       const reinforce = shuffle(pool.filter((v) => v.status === 'Por reforzar'));
       const review = shuffle(pool.filter((v) => v.status === 'En repaso'));
-      const rest = shuffle(pool.filter((v) => v.status === 'Dominado'));
-      setQueueIds([...reinforce, ...review, ...rest].map((v) => v.id));
+      const active = [...reinforce, ...review];
+
+      // Intercalar verbos ya dominados según la frecuencia elegida (ej. cada 10 verbos)
+      const masteredPool = shuffle(
+        verbs
+          .filter((v) => v.status === 'Dominado')
+          .sort((a, b) => (a.last_reviewed_at || '').localeCompare(b.last_reviewed_at || ''))
+      );
+
+      if (active.length === 0) {
+        // Si todos los verbos están dominados, permite volver a estudiarlos todos
+        setQueueIds(masteredPool.map((v) => v.id));
+      } else if (freq > 0 && masteredPool.length > 0) {
+        const mixed: number[] = [];
+        let mIdx = 0;
+        for (let i = 0; i < active.length; i++) {
+          mixed.push(active[i].id);
+          if ((i + 1) % freq === 0 && mIdx < masteredPool.length) {
+            mixed.push(masteredPool[mIdx].id);
+            mIdx++;
+          }
+        }
+        setQueueIds(mixed);
+      } else {
+        setQueueIds(active.map((v) => v.id));
+      }
     } else {
       setQueueIds(shuffle(pool).map((v) => v.id));
     }
@@ -110,9 +157,9 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
   }
 
   useEffect(() => {
-    startNewSession(filteredPool);
+    startNewSession(filteredPool, masteredEvery);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deckFilter, verbs.length]);
+  }, [deckFilter, verbs.length, masteredEvery]);
 
   const currentVerb = queueIds[currentIndex] ? verbMap.get(queueIds[currentIndex]) ?? null : null;
   const sessionDone = queueIds.length > 0 && currentIndex >= queueIds.length;
@@ -128,13 +175,26 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
       setStreak((s) => s + 1);
     } else {
       setStreak(0);
-      setQueueIds((prev) => {
-        const next = [...prev];
-        const insertPos = Math.min(currentIndex + 3, next.length);
-        next.splice(insertPos, 0, currentVerb.id);
-        return next;
-      });
     }
+
+    // Re-programar el verbo según su resultado y la frecuencia configurada
+    setQueueIds((prev) => {
+      const next = [...prev];
+      if (status === 'Por reforzar') {
+        // Reaparece pronto (tras 3 verbos)
+        const insertPos = Math.min(currentIndex + 4, next.length);
+        next.splice(insertPos, 0, currentVerb.id);
+      } else if (status === 'En repaso') {
+        // Reaparece tras 6 verbos
+        const insertPos = Math.min(currentIndex + 7, next.length);
+        next.splice(insertPos, 0, currentVerb.id);
+      } else if (status === 'Dominado' && masteredEvery > 0) {
+        // Si quedó bien, reaparece tras N verbos según la frecuencia elegida
+        const insertPos = Math.min(currentIndex + masteredEvery + 1, next.length);
+        next.splice(insertPos, 0, currentVerb.id);
+      }
+      return next;
+    });
 
     setCurrentIndex((idx) => idx + 1);
     setFlipped(false);
@@ -293,10 +353,22 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
             </option>
             <option value="with_image">Solo con imagen ({withImageCount})</option>
           </select>
+          <select
+            aria-label="Frecuencia de verbos dominados"
+            title="Cada cuántos verbos reaparece un verbo que ya dominas"
+            value={masteredEvery}
+            onChange={(e) => handleFrequencyChange(Number(e.target.value))}
+          >
+            <option value={5}>Dominados: cada 5 verbos</option>
+            <option value={10}>Dominados: cada 10 verbos</option>
+            <option value={15}>Dominados: cada 15 verbos</option>
+            <option value={25}>Dominados: cada 25 verbos</option>
+            <option value={0}>Dominados: no repetir</option>
+          </select>
           <button
             type="button"
             className="btn-secondary btn-sm"
-            onClick={() => startNewSession(filteredPool)}
+            onClick={() => startNewSession(filteredPool, masteredEvery)}
           >
             <ArrowsRightLeftIcon className="icon-sm" />
             Barajar
@@ -619,7 +691,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                         <ArrowPathIcon className="icon-sm" />
                         Repetir pronto
                       </span>
-                      <small>Por reforzar</small>
+                      <small>En 3 verbos</small>
                     </button>
                     <button
                       type="button"
@@ -630,7 +702,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                         <LightBulbIcon className="icon-sm" />
                         En repaso
                       </span>
-                      <small>Seguir practicando</small>
+                      <small>En 6 verbos</small>
                     </button>
                     <button
                       type="button"
@@ -641,7 +713,9 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                         <CheckCircleIcon className="icon-sm" />
                         Lo dominé
                       </span>
-                      <small>Siguiente imagen</small>
+                      <small>
+                        {masteredEvery > 0 ? `Vuelve en ${masteredEvery} verbos` : 'No repetir'}
+                      </small>
                     </button>
                   </div>
                 </div>
@@ -744,7 +818,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                       <XCircleIcon className="icon-sm" />
                       Olvidé
                     </span>
-                    <small>Repetir pronto</small>
+                    <small>En 3 verbos</small>
                   </button>
                   <button
                     type="button"
@@ -755,7 +829,7 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                       <ArrowPathIcon className="icon-sm" />
                       Me costó
                     </span>
-                    <small>En repaso</small>
+                    <small>En 6 verbos</small>
                   </button>
                   <button
                     type="button"
@@ -766,7 +840,9 @@ export function TrainingArena({ verbs, onReview, onEditVerb }: TrainingArenaProp
                       <CheckCircleIcon className="icon-sm" />
                       Lo sé
                     </span>
-                    <small>Dominado</small>
+                    <small>
+                      {masteredEvery > 0 ? `Vuelve en ${masteredEvery} verbos` : 'Dominado'}
+                    </small>
                   </button>
                 </div>
               </div>

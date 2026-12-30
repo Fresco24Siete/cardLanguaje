@@ -21,7 +21,7 @@ import {
   deleteMasteredVerbs,
   deleteVerb,
   loadVerbs,
-  resetExcelVerbs,
+  resetMasteredToReview,
   reviewVerb,
   updateVerb,
   type StorageMode,
@@ -92,7 +92,7 @@ export function App() {
     if (stats.mastered === 0) return;
     if (
       !window.confirm(
-        `¿Eliminar los ${stats.mastered} verbos que ya tienes como "Dominado"? Podrás restaurar la lista del Excel en cualquier momento.`
+        `¿Eliminar los ${stats.mastered} verbos que ya tienes marcados como "Dominado"?`
       )
     ) {
       return;
@@ -106,6 +106,25 @@ export function App() {
     }
   }
 
+  async function handleRestudyAllMastered() {
+    if (stats.mastered === 0) return;
+    if (
+      !window.confirm(
+        `¿Pasar tus ${stats.mastered} verbos dominados de nuevo a "En repaso" para volver a estudiarlos todos?`
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    try {
+      const updated = await resetMasteredToReview(verbs, storageMode);
+      setVerbs(updated);
+      setActiveTab('train');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron reiniciar los verbos');
+    }
+  }
+
   function openNewModal() {
     setEditingVerb(null);
     setModalOpen(true);
@@ -114,18 +133,6 @@ export function App() {
   function openEditModal(verb: VerbCard) {
     setEditingVerb(verb);
     setModalOpen(true);
-  }
-
-  function handleResetExcel() {
-    if (
-      !window.confirm(
-        '¿Restaurar los 111 verbos originales del Excel? Esto reemplazará tus cambios locales.'
-      )
-    ) {
-      return;
-    }
-    const restored = resetExcelVerbs();
-    setVerbs(restored);
   }
 
   return (
@@ -148,7 +155,7 @@ export function App() {
               title={
                 storageMode === 'api'
                   ? 'Conectado a la API Go + PostgreSQL'
-                  : 'Guardado automático en tu navegador (los 111 verbos del Excel cargados)'
+                  : 'Guardado automático en tu navegador'
               }
             >
               {storageMode === 'api' ? (
@@ -237,26 +244,26 @@ export function App() {
 
           <div className="tab-actions">
             {stats.mastered > 0 && (
-              <button
-                type="button"
-                className="btn-danger-soft btn-sm"
-                onClick={() => void handleDeleteMastered()}
-                title="Eliminar todos los verbos marcados como Dominado"
-              >
-                <TrashIcon className="icon-sm" />
-                Borrar dominados ({stats.mastered})
-              </button>
-            )}
-            {storageMode === 'local' && (
-              <button
-                type="button"
-                className="btn-ghost btn-sm"
-                onClick={handleResetExcel}
-                title="Volver a los 111 verbos del archivo Excel"
-              >
-                <ArrowPathIcon className="icon-sm" />
-                Restaurar Excel
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => void handleRestudyAllMastered()}
+                  title="Volver a estudiar todos los verbos que ya dominaste"
+                >
+                  <ArrowPathIcon className="icon-sm" />
+                  Volver a estudiar dominados ({stats.mastered})
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger-soft btn-sm"
+                  onClick={() => void handleDeleteMastered()}
+                  title="Eliminar todos los verbos marcados como Dominado"
+                >
+                  <TrashIcon className="icon-sm" />
+                  Borrar dominados ({stats.mastered})
+                </button>
+              </>
             )}
           </div>
         </nav>
