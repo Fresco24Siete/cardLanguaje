@@ -25,6 +25,8 @@ func SetupRouter(db *pgxpool.Pool, corsOrigin string) *gin.Engine {
 		api.GET("/health", healthHandler.Check)
 		api.GET("/cards", cardHandler.List)
 		api.POST("/cards", cardHandler.Create)
+		api.PUT("/cards/:id", cardHandler.Update)
+		api.PATCH("/cards/:id/review", cardHandler.Review)
 		api.DELETE("/cards/:id", cardHandler.Delete)
 	}
 

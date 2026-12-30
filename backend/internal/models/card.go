@@ -3,18 +3,51 @@ package models
 import "time"
 
 type Card struct {
-	ID          int64     `json:"id"`
-	FrontText   string    `json:"front_text"`
-	BackText    string    `json:"back_text"`
-	Language    string    `json:"language"`
-	ExampleText string    `json:"example_text"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID             int64      `json:"id"`
+	PresentForm    string     `json:"present_form"`
+	PastForm       string     `json:"past_form"`
+	Translation    string     `json:"translation"`
+	VerbType       string     `json:"verb_type"`
+	Pattern        string     `json:"pattern"`
+	EdSound        string     `json:"ed_sound"`
+	Note           string     `json:"note"`
+	ExampleText    string     `json:"example_text"`
+	ImageURL       string     `json:"image_url"`
+	Status         string     `json:"status"`
+	TimesReviewed  int        `json:"times_reviewed"`
+	TimesCorrect   int        `json:"times_correct"`
+	LastReviewedAt *time.Time `json:"last_reviewed_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 type CreateCardInput struct {
-	FrontText   string `json:"front_text" binding:"required"`
-	BackText    string `json:"back_text" binding:"required"`
-	Language    string `json:"language" binding:"required"`
+	PresentForm string `json:"present_form" binding:"required"`
+	PastForm    string `json:"past_form" binding:"required"`
+	Translation string `json:"translation" binding:"required"`
+	VerbType    string `json:"verb_type"`
+	Pattern     string `json:"pattern"`
+	EdSound     string `json:"ed_sound"`
+	Note        string `json:"note"`
 	ExampleText string `json:"example_text"`
+	ImageURL    string `json:"image_url"`
+	Status      string `json:"status"`
+}
+
+type UpdateCardInput struct {
+	PresentForm *string `json:"present_form"`
+	PastForm    *string `json:"past_form"`
+	Translation *string `json:"translation"`
+	VerbType    *string `json:"verb_type"`
+	Pattern     *string `json:"pattern"`
+	EdSound     *string `json:"ed_sound"`
+	Note        *string `json:"note"`
+	ExampleText *string `json:"example_text"`
+	ImageURL    *string `json:"image_url"`
+	Status      *string `json:"status"`
+}
+
+type ReviewCardInput struct {
+	Status  string `json:"status" binding:"required"`
+	Correct bool   `json:"correct"`
 }

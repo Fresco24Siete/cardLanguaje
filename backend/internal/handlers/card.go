@@ -17,12 +17,12 @@ func NewCardHandler(db *pgxpool.Pool) *CardHandler {
 	return &CardHandler{db: db}
 }
 
+const cardColumns = `id, present_form, past_form, translation, verb_type, pattern, ed_sound, note, example_text, image_url, status, times_reviewed, times_correct, last_reviewed_at, created_at, updated_at`
+
 func (h *CardHandler) List(c *gin.Context) {
 	rows, err := h.db.Query(
 		c.Request.Context(),
-		`SELECT id, front_text, back_text, language, example_text, created_at, updated_at
-		 FROM cards
-		 ORDER BY created_at DESC`,
+		`SELECT `+cardColumns+` FROM cards ORDER BY created_at DESC, id DESC`,
 	)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list cards"})
@@ -35,10 +35,19 @@ func (h *CardHandler) List(c *gin.Context) {
 		var card models.Card
 		if err := rows.Scan(
 			&card.ID,
-			&card.FrontText,
-			&card.BackText,
-			&card.Language,
+			&card.PresentForm,
+			&card.PastForm,
+			&card.Translation,
+			&card.VerbType,
+			&card.Pattern,
+			&card.EdSound,
+			&card.Note,
 			&card.ExampleText,
+			&card.ImageURL,
+			&card.Status,
+			&card.TimesReviewed,
+			&card.TimesCorrect,
+			&card.LastReviewedAt,
 			&card.CreatedAt,
 			&card.UpdatedAt,
 		); err != nil {
@@ -58,22 +67,44 @@ func (h *CardHandler) Create(c *gin.Context) {
 		return
 	}
 
+	if input.VerbType == "" {
+		input.VerbType = "irregular"
+	}
+	if input.Status == "" {
+		input.Status = "En repaso"
+	}
+
 	var card models.Card
 	err := h.db.QueryRow(
 		c.Request.Context(),
-		`INSERT INTO cards (front_text, back_text, language, example_text)
-		 VALUES ($1, $2, $3, $4)
-		 RETURNING id, front_text, back_text, language, example_text, created_at, updated_at`,
-		input.FrontText,
-		input.BackText,
-		input.Language,
+		`INSERT INTO cards (present_form, past_form, translation, verb_type, pattern, ed_sound, note, example_text, image_url, status)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		 RETURNING `+cardColumns,
+		input.PresentForm,
+		input.PastForm,
+		input.Translation,
+		input.VerbType,
+		input.Pattern,
+		input.EdSound,
+		input.Note,
 		input.ExampleText,
+		input.ImageURL,
+		input.Status,
 	).Scan(
 		&card.ID,
-		&card.FrontText,
-		&card.BackText,
-		&card.Language,
+		&card.PresentForm,
+		&card.PastForm,
+		&card.Translation,
+		&card.VerbType,
+		&card.Pattern,
+		&card.EdSound,
+		&card.Note,
 		&card.ExampleText,
+		&card.ImageURL,
+		&card.Status,
+		&card.TimesReviewed,
+		&card.TimesCorrect,
+		&card.LastReviewedAt,
 		&card.CreatedAt,
 		&card.UpdatedAt,
 	)
@@ -83,6 +114,131 @@ func (h *CardHandler) Create(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"data": card})
+}
+
+func (h *CardHandler) Update(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid card id"})
+		return
+	}
+
+	var input models.UpdateCardInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	var card models.Card
+	err = h.db.QueryRow(
+		c.Request.Context(),
+		`UPDATE cards
+		 SET present_form = COALESCE($1, present_form),
+		     past_form = COALESCE($2, past_form),
+		     translation = COALESCE($3, translation),
+		     verb_type = COALESCE($4, verb_type),
+		     pattern = COALESCE($5, pattern),
+		     ed_sound = COALESCE($6, ed_sound),
+		     note = COALESCE($7, note),
+		     example_text = COALESCE($8, example_text),
+		     image_url = COALESCE($9, image_url),
+		     status = COALESCE($10, status),
+		     updated_at = NOW()
+		 WHERE id = $11
+		 RETURNING `+cardColumns,
+		input.PresentForm,
+		input.PastForm,
+		input.Translation,
+		input.VerbType,
+		input.Pattern,
+		input.EdSound,
+		input.Note,
+		input.ExampleText,
+		input.ImageURL,
+		input.Status,
+		id,
+	).Scan(
+		&card.ID,
+		&card.PresentForm,
+		&card.PastForm,
+		&card.Translation,
+		&card.VerbType,
+		&card.Pattern,
+		&card.EdSound,
+		&card.Note,
+		&card.ExampleText,
+		&card.ImageURL,
+		&card.Status,
+		&card.TimesReviewed,
+		&card.TimesCorrect,
+		&card.LastReviewedAt,
+		&card.CreatedAt,
+		&card.UpdatedAt,
+	)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "card not found"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": card})
+}
+
+func (h *CardHandler) Review(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid card id"})
+		return
+	}
+
+	var input models.ReviewCardInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	correctInc := 0
+	if input.Correct {
+		correctInc = 1
+	}
+
+	var card models.Card
+	err = h.db.QueryRow(
+		c.Request.Context(),
+		`UPDATE cards
+		 SET status = $1,
+		     times_reviewed = times_reviewed + 1,
+		     times_correct = times_correct + $2,
+		     last_reviewed_at = NOW(),
+		     updated_at = NOW()
+		 WHERE id = $3
+		 RETURNING `+cardColumns,
+		input.Status,
+		correctInc,
+		id,
+	).Scan(
+		&card.ID,
+		&card.PresentForm,
+		&card.PastForm,
+		&card.Translation,
+		&card.VerbType,
+		&card.Pattern,
+		&card.EdSound,
+		&card.Note,
+		&card.ExampleText,
+		&card.ImageURL,
+		&card.Status,
+		&card.TimesReviewed,
+		&card.TimesCorrect,
+		&card.LastReviewedAt,
+		&card.CreatedAt,
+		&card.UpdatedAt,
+	)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "card not found"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": card})
 }
 
 func (h *CardHandler) Delete(c *gin.Context) {
