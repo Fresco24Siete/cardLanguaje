@@ -31,6 +31,10 @@
   --past-soft: rgba(159, 18, 57, 0.12);
   --past-border: rgba(159, 18, 57, 0.3);
 
+  --perfect: #7e22ce;
+  --perfect-soft: rgba(126, 34, 206, 0.11);
+  --perfect-border: rgba(126, 34, 206, 0.28);
+
   --success: #047857;
   --success-soft: rgba(16, 185, 129, 0.15);
   --success-border: rgba(16, 185, 129, 0.34);
@@ -863,7 +867,7 @@ textarea:focus-visible {
 
 .forms-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.85rem;
 }
 
@@ -879,6 +883,11 @@ textarea:focus-visible {
 .form-box-past {
   background: var(--past-soft);
   border-color: var(--past-border);
+}
+
+.form-box-perfect {
+  background: var(--perfect-soft);
+  border-color: var(--perfect-border);
 }
 
 .form-box-label {
@@ -900,7 +909,7 @@ textarea:focus-visible {
 
 .form-box-word strong {
   font-family: var(--font-display);
-  font-size: 1.45rem;
+  font-size: 1.25rem;
   font-weight: 800;
 }
 
@@ -1132,8 +1141,8 @@ textarea:focus-visible {
 
 .typing-inputs {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.9rem;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.85rem;
 }
 
 .typing-actions,
@@ -1322,7 +1331,7 @@ textarea:focus-visible {
   gap: 0.5rem;
 }
 
-.verb-pair {
+.verb-trio {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -1333,7 +1342,7 @@ textarea:focus-visible {
   padding: 0.64rem 0.85rem;
 }
 
-.verb-pair small {
+.verb-trio small {
   display: block;
   font-size: 0.68rem;
   font-weight: 700;
@@ -1342,14 +1351,25 @@ textarea:focus-visible {
   color: var(--muted);
 }
 
-.verb-pair strong {
+.verb-trio strong {
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   font-weight: 700;
+}
+
+.verb-perfect-row {
+  grid-column: 1 / -1;
+  padding-top: 0.45rem;
+  margin-top: 0.15rem;
+  border-top: 1px dashed rgba(126, 34, 206, 0.22);
 }
 
 .past-accent {
   color: var(--past);
+}
+
+.perfect-accent {
+  color: var(--perfect);
 }
 
 .arrow-icon {
@@ -1464,6 +1484,12 @@ textarea:focus-visible {
 .form-row-2 {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+}
+
+.form-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.75rem;
 }
 
@@ -1605,6 +1631,14 @@ textarea:focus-visible {
   max-width: 440px;
 }
 
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-top: 0.35rem;
+}
+
 .celebration-badge {
   width: 58px;
   height: 58px;
@@ -1633,6 +1667,7 @@ textarea:focus-visible {
   .forms-grid,
   .typing-inputs,
   .form-row-2,
+  .form-row-3,
   .rating-bar {
     grid-template-columns: 1fr;
   }

@@ -35,6 +35,7 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
       return (
         v.present_form.toLowerCase().includes(q) ||
         v.past_form.toLowerCase().includes(q) ||
+        v.present_perfect_form.toLowerCase().includes(q) ||
         v.translation.toLowerCase().includes(q) ||
         v.example_text.toLowerCase().includes(q)
       );
@@ -49,7 +50,7 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
           <input
             type="search"
             className="search-input"
-            placeholder="Buscar por presente, pasado, español o texto..."
+            placeholder="Buscar por presente, pasado, presente perfecto, español o texto..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -122,13 +123,17 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
                     type="button"
                     className="audio-btn"
                     title="Escuchar pronunciación"
-                    onClick={() => speakEnglish(`${verb.present_form}. ${verb.past_form}`)}
+                    onClick={() =>
+                      speakEnglish(
+                        `${verb.present_form}. ${verb.past_form}. ${verb.present_perfect_form}`
+                      )
+                    }
                   >
                     <SpeakerWaveIcon className="icon-sm" />
                   </button>
                 </div>
 
-                <div className="verb-pair">
+                <div className="verb-trio">
                   <div>
                     <small>Presente</small>
                     <strong>{verb.present_form}</strong>
@@ -138,21 +143,29 @@ export function VerbLibrary({ verbs, onEdit, onDelete, onAddNew }: VerbLibraryPr
                     <small>Pasado</small>
                     <strong className="past-accent">{verb.past_form}</strong>
                   </div>
+                  <div className="verb-perfect-row">
+                    <small>Presente perfecto</small>
+                    <strong className="perfect-accent">{verb.present_perfect_form}</strong>
+                  </div>
                 </div>
 
                 <p className="verb-translation">{verb.translation}</p>
 
                 {verb.example_text && (
                   <p className="verb-example">
-                    {splitHighlightedText(verb.example_text, verb.present_form, verb.past_form).map(
-                      (part, idx) =>
-                        part.highlight ? (
-                          <mark key={idx} className="word-mark">
-                            {part.text}
-                          </mark>
-                        ) : (
-                          <span key={idx}>{part.text}</span>
-                        )
+                    {splitHighlightedText(
+                      verb.example_text,
+                      verb.present_form,
+                      verb.past_form,
+                      verb.present_perfect_form
+                    ).map((part, idx) =>
+                      part.highlight ? (
+                        <mark key={idx} className="word-mark">
+                          {part.text}
+                        </mark>
+                      ) : (
+                        <span key={idx}>{part.text}</span>
+                      )
                     )}
                   </p>
                 )}

@@ -1,10 +1,45 @@
-import { buildInitialExcelVerbs, EXCEL_VERB_IMAGES } from '../data/excelVerbs';
+import {
+  buildInitialExcelVerbs,
+  EXCEL_VERB_IMAGES,
+  EXCEL_VERB_PRESENT_PERFECT,
+} from '../data/excelVerbs';
 import type { CreateVerbInput, UpdateVerbInput, VerbCard, VerbStatus } from '../types/card';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api/v1';
 const STORAGE_KEY = 'cardlenguaje_verbs_v2';
 
 export type StorageMode = 'api' | 'local';
+
+function resolveDefaultPresentPerfect(presentForm: string, pastForm: string): string {
+  const mapped = EXCEL_VERB_PRESENT_PERFECT[presentForm.trim().toLowerCase()];
+  if (mapped) return mapped;
+  const fallbackPast = pastForm.trim();
+  return fallbackPast ? `Have ${fallbackPast.toLowerCase()}` : '';
+}
+
+function enrichCard(card: VerbCard): { card: VerbCard; changed: boolean } {
+  let changed = false;
+  let next = card;
+
+  const defaultImg = EXCEL_VERB_IMAGES[card.present_form];
+  if (!card.image_url && defaultImg) {
+    changed = true;
+    next = { ...next, image_url: defaultImg };
+  } else if (card.present_form === 'Mean' && card.image_url === '/verbs/mean.png' && defaultImg) {
+    changed = true;
+    next = { ...next, image_url: defaultImg };
+  }
+
+  if (!next.present_perfect_form) {
+    const resolved = resolveDefaultPresentPerfect(next.present_form, next.past_form);
+    if (resolved) {
+      changed = true;
+      next = { ...next, present_perfect_form: resolved };
+    }
+  }
+
+  return { card: next, changed };
+}
 
 function readLocalVerbs(): VerbCard[] {
   try {
@@ -20,20 +55,12 @@ function readLocalVerbs(): VerbCard[] {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
       return seeded;
     }
-    // Rellenar automáticamente imágenes por defecto en verbos guardados sin imagen
-    // y actualizar rutas de imágenes corregidas (ej. Mean)
+    // Rellenar automáticamente imágenes y presente perfecto en verbos guardados
     let changed = false;
     const enriched = parsed.map((card) => {
-      const defaultImg = EXCEL_VERB_IMAGES[card.present_form];
-      if (!card.image_url && defaultImg) {
-        changed = true;
-        return { ...card, image_url: defaultImg };
-      }
-      if (card.present_form === 'Mean' && card.image_url === '/verbs/mean.png' && defaultImg) {
-        changed = true;
-        return { ...card, image_url: defaultImg };
-      }
-      return card;
+      const res = enrichCard(card);
+      if (res.changed) changed = true;
+      return res.card;
     });
     if (changed) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(enriched));
@@ -64,7 +91,7 @@ export async function loadVerbs(): Promise<{ cards: VerbCard[]; mode: StorageMod
     if (res.ok) {
       const payload = (await res.json()) as { data: VerbCard[] };
       if (payload.data.length > 0) {
-        return { cards: payload.data, mode: 'api' };
+        return { cards: payload.data.map((card) => enrichCard(card).card), mode: 'api' };
       }
       // Si la BD está vacía, precargamos los 111 verbos del Excel
       const initial = buildInitialExcelVerbs();
@@ -76,6 +103,7 @@ export async function loadVerbs(): Promise<{ cards: VerbCard[]; mode: StorageMod
           body: JSON.stringify({
             present_form: verb.present_form,
             past_form: verb.past_form,
+            present_perfect_form: verb.present_perfect_form,
             translation: verb.translation,
             verb_type: verb.verb_type,
             pattern: verb.pattern,
@@ -121,6 +149,9 @@ export async function createVerb(input: CreateVerbInput, mode: StorageMode): Pro
     id: nextId,
     present_form: input.present_form,
     past_form: input.past_form,
+    present_perfect_form:
+      input.present_perfect_form?.trim() ||
+      resolveDefaultPresentPerfect(input.present_form, input.past_form),
     translation: input.translation,
     verb_type: input.verb_type,
     pattern: input.pattern ?? 'Personalizado',
@@ -239,6 +270,7 @@ export async function restoreMissingBaseVerbs(
         {
           present_form: verb.present_form,
           past_form: verb.past_form,
+          present_perfect_form: verb.present_perfect_form,
           translation: verb.translation,
           verb_type: verb.verb_type,
           pattern: verb.pattern,

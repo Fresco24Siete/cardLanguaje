@@ -11,7 +11,6 @@ import {
   PlusIcon,
   SparklesIcon,
   Squares2X2Icon,
-  TrashIcon,
 } from '@heroicons/react/24/outline';
 import { TrainingArena } from './components/TrainingArena';
 import { VerbFormModal } from './components/VerbFormModal';
@@ -150,7 +149,7 @@ export function App() {
             </div>
             <div>
               <h1>CARDLENGUAJE</h1>
-              <p>Entrenamiento Visual de Verbos · Presente y Pasado</p>
+              <p>Entrenamiento Visual de Verbos · Presente, Pasado y Presente Perfecto</p>
             </div>
           </div>
 
@@ -264,10 +263,10 @@ export function App() {
                 type="button"
                 className="btn-secondary btn-sm"
                 onClick={() => void handleRestudyAllMastered()}
-                title="Quitar el estado Dominado para volver a estudiar todos tus verbos"
+                title="Reiniciar los verbos dominados para que vuelvan a aparecer al entrenar"
               >
-                <TrashIcon className="icon-sm" />
-                Limpiar dominados ({stats.mastered})
+                <ArrowPathIcon className="icon-sm" />
+                Reiniciar dominados ({stats.mastered})
               </button>
             )}
           </div>
@@ -283,8 +282,10 @@ export function App() {
           <TrainingArena
             verbs={verbs}
             sessionVersion={sessionVersion}
+            masteredCount={stats.mastered}
             onReview={handleReview}
             onEditVerb={openEditModal}
+            onResetMastered={handleRestudyAllMastered}
           />
         ) : (
           <VerbLibrary

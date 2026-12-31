@@ -19,6 +19,7 @@ interface VerbFormModalProps {
 export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormModalProps) {
   const [presentForm, setPresentForm] = useState('');
   const [pastForm, setPastForm] = useState('');
+  const [presentPerfectForm, setPresentPerfectForm] = useState('');
   const [translation, setTranslation] = useState('');
   const [verbType, setVerbType] = useState<VerbType>('irregular');
   const [exampleText, setExampleText] = useState('');
@@ -35,6 +36,7 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
     if (editingVerb) {
       setPresentForm(editingVerb.present_form);
       setPastForm(editingVerb.past_form);
+      setPresentPerfectForm(editingVerb.present_perfect_form);
       setTranslation(editingVerb.translation);
       setVerbType(editingVerb.verb_type);
       setExampleText(editingVerb.example_text);
@@ -44,6 +46,7 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
     } else {
       setPresentForm('');
       setPastForm('');
+      setPresentPerfectForm('');
       setTranslation('');
       setVerbType('irregular');
       setExampleText('');
@@ -91,6 +94,7 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
         {
           present_form: presentForm.trim(),
           past_form: pastForm.trim(),
+          present_perfect_form: presentPerfectForm.trim(),
           translation: translation.trim(),
           verb_type: verbType,
           example_text: exampleText.trim(),
@@ -106,7 +110,12 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
     }
   }
 
-  const highlightedPreview = splitHighlightedText(exampleText, presentForm, pastForm);
+  const highlightedPreview = splitHighlightedText(
+    exampleText,
+    presentForm,
+    pastForm,
+    presentPerfectForm
+  );
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -115,7 +124,7 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
           <div>
             <h2>{editingVerb ? `Editar verbo: ${editingVerb.present_form}` : 'Subir nuevo verbo'}</h2>
             <p className="muted-sm">
-              Sube una imagen, escribe la palabra en presente y pasado, y añade un texto usándola.
+              Sube una imagen, escribe la palabra en presente, pasado y presente perfecto, y añade un texto usándola.
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
@@ -124,7 +133,7 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
         </div>
 
         <form className="verb-form" onSubmit={handleSubmit}>
-          <div className="form-row-2">
+          <div className="form-row-3">
             <label className="field">
               <span>Verbo en Presente *</span>
               <input
@@ -143,6 +152,15 @@ export function VerbFormModal({ open, editingVerb, onClose, onSave }: VerbFormMo
                 value={pastForm}
                 onChange={(e) => setPastForm(e.target.value)}
                 required
+              />
+            </label>
+            <label className="field">
+              <span>Presente Perfecto</span>
+              <input
+                type="text"
+                placeholder="Ej. Have written"
+                value={presentPerfectForm}
+                onChange={(e) => setPresentPerfectForm(e.target.value)}
               />
             </label>
           </div>

@@ -26,8 +26,10 @@ type DeckFilter = 'priority' | 'all' | 'irregular' | 'regular' | 'with_image';
 interface TrainingArenaProps {
   verbs: VerbCard[];
   sessionVersion: number;
+  masteredCount: number;
   onReview: (id: number, status: VerbStatus, correct: boolean) => Promise<void>;
   onEditVerb: (verb: VerbCard) => void;
+  onResetMastered: () => Promise<void>;
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -39,7 +41,14 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
-export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: TrainingArenaProps) {
+export function TrainingArena({
+  verbs,
+  sessionVersion,
+  masteredCount,
+  onReview,
+  onEditVerb,
+  onResetMastered,
+}: TrainingArenaProps) {
   const [mode, setMode] = useState<TrainingMode>('image_guess');
   const [deckFilter, setDeckFilter] = useState<DeckFilter>('priority');
   const [queueIds, setQueueIds] = useState<number[]>([]);
@@ -49,16 +58,22 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
   // Estado para modo escritura
   const [presentInput, setPresentInput] = useState('');
   const [pastInput, setPastInput] = useState('');
-  const [checked, setChecked] = useState<null | { presentOk: boolean; pastOk: boolean }>(null);
+  const [perfectInput, setPerfectInput] = useState('');
+  const [checked, setChecked] = useState<null | {
+    presentOk: boolean;
+    pastOk: boolean;
+    perfectOk: boolean;
+  }>(null);
   const [showHint, setShowHint] = useState(false);
 
   // Estado para modo "Solo Imagen" (múltiples posibles verbos sin traducción)
   const [guessInput, setGuessInput] = useState('');
   const [guessList, setGuessList] = useState<string[]>([]);
   const [guessChecked, setGuessChecked] = useState<null | {
-    results: Array<{ word: string; match: 'present' | 'past' | 'both' | 'none' }>;
+    results: Array<{ word: string; matches: Array<'present' | 'past' | 'perfect'> }>;
     matchedPresent: boolean;
     matchedPast: boolean;
+    matchedPerfect: boolean;
     anyMatch: boolean;
   }>(null);
 
@@ -86,9 +101,14 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
     }
   }, [verbs, deckFilter]);
 
+  const pendingPool = useMemo(
+    () => filteredPool.filter((v) => v.status !== 'Dominado'),
+    [filteredPool]
+  );
+
   function startNewSession(pool: VerbCard[]) {
-    // Regla estricta: mientras haya verbos NO dominados, NUNCA aparecen los dominados.
-    // Los dominados solo aparecen cuando ya se tienen todos los demás listos.
+    // Regla estricta: los verbos dominados NUNCA vuelven a aparecer
+    // a menos que el usuario reinicie los dominados.
     const pending = pool.filter((v) => v.status !== 'Dominado');
 
     if (pending.length > 0) {
@@ -104,17 +124,14 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
 
       setQueueIds([...unseen, ...seenReinforce, ...seenReview].map((v) => v.id));
     } else {
-      // Todos los verbos de este mazo ya están dominados: ahora sí aparecen para repasarlos
-      const masteredPool = shuffle(pool.filter((v) => v.status === 'Dominado')).sort((a, b) =>
-        (a.last_reviewed_at || '').localeCompare(b.last_reviewed_at || '')
-      );
-      setQueueIds(masteredPool.map((v) => v.id));
+      setQueueIds([]);
     }
 
     setCurrentIndex(0);
     setFlipped(false);
     setPresentInput('');
     setPastInput('');
+    setPerfectInput('');
     setChecked(null);
     setShowHint(false);
     setGuessInput('');
@@ -126,6 +143,19 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
     startNewSession(filteredPool);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deckFilter, verbs.length, sessionVersion]);
+
+  // Si un verbo pendiente en la cola pasa a "Dominado" (por ejemplo desde el modal de edición),
+  // se elimina de inmediato para que nunca vuelva a mostrarse.
+  useEffect(() => {
+    setQueueIds((prev) => {
+      const next = prev.filter((id, idx) => {
+        if (idx < currentIndex) return true;
+        const v = verbMap.get(id);
+        return Boolean(v && v.status !== 'Dominado');
+      });
+      return next.length === prev.length ? prev : next;
+    });
+  }, [verbMap, currentIndex]);
 
   const currentVerb = queueIds[currentIndex] ? verbMap.get(queueIds[currentIndex]) ?? null : null;
   const sessionDone = queueIds.length > 0 && currentIndex >= queueIds.length;
@@ -144,7 +174,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
     }
 
     // Re-programar solo si NO quedó dominado; si quedó dominado, sale de la cola
-    // y no volverá a aparecer hasta que todos los demás estén listos.
+    // y no volverá a aparecer a menos que se reinicien los dominados.
     setQueueIds((prev) => {
       const head = prev.slice(0, currentIndex + 1);
       const tail = prev.slice(currentIndex + 1).filter((id) => id !== currentVerb.id);
@@ -164,6 +194,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
     setFlipped(false);
     setPresentInput('');
     setPastInput('');
+    setPerfectInput('');
     setChecked(null);
     setShowHint(false);
     setGuessInput('');
@@ -219,24 +250,36 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
 
     let matchedPresent = false;
     let matchedPast = false;
+    let matchedPerfect = false;
 
     const results = combined.map((word) => {
       const isPres = isVerbAnswerMatch(word, currentVerb.present_form);
       const isPast = isVerbAnswerMatch(word, currentVerb.past_form);
+      const isPerf = Boolean(
+        currentVerb.present_perfect_form &&
+          isVerbAnswerMatch(word, currentVerb.present_perfect_form)
+      );
       if (isPres) matchedPresent = true;
       if (isPast) matchedPast = true;
-      const match: 'present' | 'past' | 'both' | 'none' =
-        isPres && isPast ? 'both' : isPres ? 'present' : isPast ? 'past' : 'none';
-      return { word, match };
+      if (isPerf) matchedPerfect = true;
+
+      const matches: Array<'present' | 'past' | 'perfect'> = [];
+      if (isPres) matches.push('present');
+      if (isPast) matches.push('past');
+      if (isPerf) matches.push('perfect');
+      return { word, matches };
     });
 
     setGuessChecked({
       results,
       matchedPresent,
       matchedPast,
-      anyMatch: matchedPresent || matchedPast,
+      matchedPerfect,
+      anyMatch: matchedPresent || matchedPast || matchedPerfect,
     });
-    speakEnglish(`${currentVerb.present_form}. ${currentVerb.past_form}`);
+    speakEnglish(
+      `${currentVerb.present_form}. ${currentVerb.past_form}. ${currentVerb.present_perfect_form}`
+    );
   }
 
   function handleCheckTyping(e: FormEvent) {
@@ -244,8 +287,13 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
     if (!currentVerb || checked) return;
     const presentOk = isVerbAnswerMatch(presentInput, currentVerb.present_form);
     const pastOk = isVerbAnswerMatch(pastInput, currentVerb.past_form);
-    setChecked({ presentOk, pastOk });
-    speakEnglish(`${currentVerb.present_form}. ${currentVerb.past_form}`);
+    const perfectOk = currentVerb.present_perfect_form
+      ? isVerbAnswerMatch(perfectInput, currentVerb.present_perfect_form)
+      : true;
+    setChecked({ presentOk, pastOk, perfectOk });
+    speakEnglish(
+      `${currentVerb.present_form}. ${currentVerb.past_form}. ${currentVerb.present_perfect_form}`
+    );
   }
 
   const urgentCount = verbs.filter((v) => v.status !== 'Dominado').length;
@@ -295,7 +343,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
             }}
           >
             <PencilSquareIcon className="icon-sm" />
-            Presente y Pasado
+            Escritura (3 tiempos)
           </button>
         </div>
 
@@ -369,6 +417,34 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
             Ver todos los verbos
           </button>
         </div>
+      ) : pendingPool.length === 0 ? (
+        <div className="empty-state">
+          <div className="celebration-badge" aria-hidden="true">
+            <TrophyIcon className="icon-xl" />
+          </div>
+          <h3>¡Todos los verbos de este mazo están dominados!</h3>
+          <p>
+            Los verbos que ya dominaste no volverán a aparecer aquí a menos que reinicies los
+            dominados.
+          </p>
+          <div className="empty-actions">
+            {deckFilter !== 'all' && urgentCount > 0 && (
+              <button type="button" className="btn-secondary" onClick={() => setDeckFilter('all')}>
+                Ver pendientes ({urgentCount})
+              </button>
+            )}
+            {masteredCount > 0 && (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => void onResetMastered()}
+              >
+                <ArrowPathIcon className="icon-sm" />
+                Reiniciar dominados ({masteredCount})
+              </button>
+            )}
+          </div>
+        </div>
       ) : sessionDone ? (
         <div className="empty-state">
           <div className="celebration-badge" aria-hidden="true">
@@ -380,10 +456,8 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
             <strong>
               {sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0}%
             </strong>{' '}
-            de precisión.
-            {filteredPool.every((v) => v.status === 'Dominado')
-              ? ' Ya dominaste todos los verbos de este mazo: ahora puedes repasarlos todos de nuevo.'
-              : ''}
+            de precisión. Aún tienes <strong>{pendingPool.length}</strong> verbos pendientes por
+            dominar.
           </p>
           <button
             type="button"
@@ -391,9 +465,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
             onClick={() => startNewSession(filteredPool)}
           >
             <ArrowPathIcon className="icon-sm" />
-            {filteredPool.every((v) => v.status === 'Dominado')
-              ? 'Repasar dominados'
-              : 'Continuar con pendientes'}
+            Continuar con pendientes
           </button>
         </div>
       ) : currentVerb ? (
@@ -436,7 +508,8 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                 {maskVerbInText(
                   currentVerb.example_text,
                   currentVerb.present_form,
-                  currentVerb.past_form
+                  currentVerb.past_form,
+                  currentVerb.present_perfect_form
                 ).map((part, i) =>
                   part.blank ? (
                     <span key={i} className="context-blank">
@@ -452,20 +525,26 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
 
           {mode !== 'image_guess' ? (
             <div className="study-prompt">
-              <span className="prompt-label">¿Cómo se dice en inglés (Presente y Pasado)?</span>
+              <span className="prompt-label">
+                ¿Cómo se dice en inglés (Presente, Pasado y Presente Perfecto)?
+              </span>
               <h2 className="prompt-es">{currentVerb.translation}</h2>
               {currentVerb.pattern && <span className="pattern-tag">Patrón: {currentVerb.pattern}</span>}
             </div>
           ) : (
             <div className="study-prompt study-prompt-compact">
               <span className="prompt-label">
-                Observa la imagen y escribe los posibles verbos en inglés (presente o pasado)
+                Observa la imagen y escribe los posibles verbos en inglés (presente, pasado o
+                presente perfecto)
               </span>
               {showHint && !guessChecked && (
                 <span className="pattern-tag">
                   <LightBulbIcon className="icon-sm" />
-                  Empieza con &ldquo;{currentVerb.present_form[0]}...&rdquo; · Pasado con &ldquo;
+                  Presente: &ldquo;{currentVerb.present_form[0]}...&rdquo; · Pasado: &ldquo;
                   {currentVerb.past_form[0]}...&rdquo;
+                  {currentVerb.present_perfect_form
+                    ? ` · Perf.: "${currentVerb.present_perfect_form.slice(0, 6)}..."`
+                    : ''}
                 </span>
               )}
             </div>
@@ -548,16 +627,28 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                       ) : (
                         <XCircleSolid className="icon" />
                       )}
-                      {guessChecked.matchedPresent && guessChecked.matchedPast
-                        ? '¡Excelente! Acertaste tanto Presente como Pasado'
+                      {guessChecked.matchedPresent &&
+                      guessChecked.matchedPast &&
+                      guessChecked.matchedPerfect
+                        ? '¡Excelente! Acertaste los 3 tiempos'
                         : guessChecked.anyMatch
-                          ? `¡Bien! Acertaste el ${guessChecked.matchedPresent ? 'Presente' : 'Pasado'}`
+                          ? `¡Bien! Acertaste: ${[
+                              guessChecked.matchedPresent ? 'Presente' : null,
+                              guessChecked.matchedPast ? 'Pasado' : null,
+                              guessChecked.matchedPerfect ? 'Presente perfecto' : null,
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}`
                           : 'Ninguno de tus intentos coincidió con este verbo'}
                     </span>
                     <button
                       type="button"
                       className="audio-btn"
-                      onClick={() => speakEnglish(`${currentVerb.present_form}. ${currentVerb.past_form}`)}
+                      onClick={() =>
+                        speakEnglish(
+                          `${currentVerb.present_form}. ${currentVerb.past_form}. ${currentVerb.present_perfect_form}`
+                        )
+                      }
                     >
                       <SpeakerWaveIcon className="icon-sm" />
                       Escuchar
@@ -570,17 +661,27 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                       {guessChecked.results.map((item, idx) => (
                         <span
                           key={`${item.word}-${idx}`}
-                          className={`guess-chip ${item.match === 'none' ? 'guess-chip-bad' : 'guess-chip-ok'}`}
+                          className={`guess-chip ${item.matches.length === 0 ? 'guess-chip-bad' : 'guess-chip-ok'}`}
                         >
-                          {item.match === 'none' ? (
+                          {item.matches.length === 0 ? (
                             <XCircleSolid className="icon-sm" />
                           ) : (
                             <CheckCircleSolid className="icon-sm" />
                           )}
                           {item.word}
-                          {item.match === 'both' && <small>Presente / Pasado</small>}
-                          {item.match === 'present' && <small>Presente</small>}
-                          {item.match === 'past' && <small>Pasado</small>}
+                          {item.matches.length > 0 && (
+                            <small>
+                              {item.matches
+                                .map((m) =>
+                                  m === 'present'
+                                    ? 'Presente'
+                                    : m === 'past'
+                                      ? 'Pasado'
+                                      : 'Presente perfecto'
+                                )
+                                .join(' / ')}
+                            </small>
+                          )}
                         </span>
                       ))}
                     </div>
@@ -615,6 +716,20 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                         </button>
                       </div>
                     </div>
+                    <div className="form-box form-box-perfect">
+                      <span className="form-box-label">Presente perfecto</span>
+                      <div className="form-box-word">
+                        <strong>{currentVerb.present_perfect_form}</strong>
+                        <button
+                          type="button"
+                          className="audio-btn"
+                          title="Escuchar presente perfecto"
+                          onClick={() => speakEnglish(currentVerb.present_perfect_form)}
+                        >
+                          <SpeakerWaveIcon className="icon-sm" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   <p className="revealed-meaning">
@@ -638,7 +753,8 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                         {splitHighlightedText(
                           currentVerb.example_text,
                           currentVerb.present_form,
-                          currentVerb.past_form
+                          currentVerb.past_form,
+                          currentVerb.present_perfect_form
                         ).map((part, i) =>
                           part.highlight ? (
                             <mark key={i} className="word-mark">
@@ -691,7 +807,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                         <CheckCircleIcon className="icon-sm" />
                         Lo dominé
                       </span>
-                      <small>Solo tras terminar los demás</small>
+                      <small>No volverá a salir</small>
                     </button>
                   </div>
                 </div>
@@ -705,11 +821,13 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                   className="btn-primary btn-lg"
                   onClick={() => {
                     setFlipped(true);
-                    speakEnglish(`${currentVerb.present_form}. ${currentVerb.past_form}`);
+                    speakEnglish(
+                      `${currentVerb.present_form}. ${currentVerb.past_form}. ${currentVerb.present_perfect_form}`
+                    );
                   }}
                 >
                   <EyeIcon className="icon" />
-                  Mostrar Presente y Pasado
+                  Mostrar Presente, Pasado y Presente Perfecto
                 </button>
               </div>
             ) : (
@@ -743,6 +861,20 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                       </button>
                     </div>
                   </div>
+                  <div className="form-box form-box-perfect">
+                    <span className="form-box-label">Presente Perfecto</span>
+                    <div className="form-box-word">
+                      <strong>{currentVerb.present_perfect_form}</strong>
+                      <button
+                        type="button"
+                        className="audio-btn"
+                        title="Escuchar presente perfecto"
+                        onClick={() => speakEnglish(currentVerb.present_perfect_form)}
+                      >
+                        <SpeakerWaveIcon className="icon-sm" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 {currentVerb.example_text && (
@@ -763,7 +895,8 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                       {splitHighlightedText(
                         currentVerb.example_text,
                         currentVerb.present_form,
-                        currentVerb.past_form
+                        currentVerb.past_form,
+                        currentVerb.present_perfect_form
                       ).map((part, i) =>
                         part.highlight ? (
                           <mark key={i} className="word-mark">
@@ -816,7 +949,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                       <CheckCircleIcon className="icon-sm" />
                       Lo sé
                     </span>
-                    <small>Solo tras terminar los demás</small>
+                    <small>No volverá a salir</small>
                   </button>
                 </div>
               </div>
@@ -862,6 +995,27 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                     </span>
                   )}
                 </label>
+
+                <label className="field">
+                  <span>Presente Perfecto</span>
+                  <input
+                    type="text"
+                    disabled={Boolean(checked)}
+                    placeholder={
+                      showHint && currentVerb.present_perfect_form
+                        ? `Ej. "${currentVerb.present_perfect_form.slice(0, 7)}..."`
+                        : 'Ej. have written'
+                    }
+                    value={perfectInput}
+                    onChange={(e) => setPerfectInput(e.target.value)}
+                    className={checked ? (checked.perfectOk ? 'input-ok' : 'input-bad') : ''}
+                  />
+                  {checked && !checked.perfectOk && (
+                    <span className="correction">
+                      Correcto: <strong>{currentVerb.present_perfect_form}</strong>
+                    </span>
+                  )}
+                </label>
               </div>
 
               {!checked ? (
@@ -877,25 +1031,35 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                 </div>
               ) : (
                 <div className="typing-feedback">
-                  <div className={`feedback-banner ${checked.presentOk && checked.pastOk ? 'ok' : 'bad'}`}>
+                  <div
+                    className={`feedback-banner ${
+                      checked.presentOk && checked.pastOk && checked.perfectOk ? 'ok' : 'bad'
+                    }`}
+                  >
                     <span className="feedback-banner-text">
-                      {checked.presentOk && checked.pastOk ? (
+                      {checked.presentOk && checked.pastOk && checked.perfectOk ? (
                         <>
                           <CheckCircleSolid className="icon" />
-                          ¡Exacto! {currentVerb.present_form} → {currentVerb.past_form}
+                          ¡Exacto! {currentVerb.present_form} → {currentVerb.past_form} →{' '}
+                          {currentVerb.present_perfect_form}
                         </>
                       ) : (
                         <>
                           <XCircleSolid className="icon" />
                           Repasa: <strong>{currentVerb.present_form}</strong> →{' '}
-                          <strong>{currentVerb.past_form}</strong>
+                          <strong>{currentVerb.past_form}</strong> →{' '}
+                          <strong>{currentVerb.present_perfect_form}</strong>
                         </>
                       )}
                     </span>
                     <button
                       type="button"
                       className="audio-btn"
-                      onClick={() => speakEnglish(`${currentVerb.present_form}. ${currentVerb.past_form}`)}
+                      onClick={() =>
+                        speakEnglish(
+                          `${currentVerb.present_form}. ${currentVerb.past_form}. ${currentVerb.present_perfect_form}`
+                        )
+                      }
                     >
                       <SpeakerWaveIcon className="icon-sm" />
                     </button>
@@ -907,7 +1071,8 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                         {splitHighlightedText(
                           currentVerb.example_text,
                           currentVerb.present_form,
-                          currentVerb.past_form
+                          currentVerb.past_form,
+                          currentVerb.present_perfect_form
                         ).map((part, i) =>
                           part.highlight ? (
                             <mark key={i} className="word-mark">
@@ -929,13 +1094,13 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                   )}
 
                   <div className="typing-next">
-                    {checked.presentOk && checked.pastOk ? (
+                    {checked.presentOk && checked.pastOk && checked.perfectOk ? (
                       <button
                         type="button"
                         className="btn-primary"
                         onClick={() => void handleRate('Dominado', true)}
                       >
-                        Siguiente verbo
+                        Marcar dominado y seguir
                         <ArrowRightIcon className="icon-sm" />
                       </button>
                     ) : (

@@ -6,6 +6,7 @@ export interface VerbCard {
   id: number;
   present_form: string;
   past_form: string;
+  present_perfect_form: string;
   translation: string;
   verb_type: VerbType;
   pattern: string;
@@ -24,6 +25,7 @@ export interface VerbCard {
 export interface CreateVerbInput {
   present_form: string;
   past_form: string;
+  present_perfect_form?: string;
   translation: string;
   verb_type: VerbType;
   pattern?: string;
@@ -37,6 +39,7 @@ export interface CreateVerbInput {
 export interface UpdateVerbInput {
   present_form?: string;
   past_form?: string;
+  present_perfect_form?: string;
   translation?: string;
   verb_type?: VerbType;
   pattern?: string;

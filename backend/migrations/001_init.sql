@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS cards (
     id BIGSERIAL PRIMARY KEY,
     present_form TEXT NOT NULL,
     past_form TEXT NOT NULL,
+    present_perfect_form TEXT NOT NULL DEFAULT '',
     translation TEXT NOT NULL,
     verb_type VARCHAR(32) NOT NULL DEFAULT 'irregular',
     pattern TEXT NOT NULL DEFAULT '',

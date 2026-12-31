@@ -17,7 +17,7 @@ func NewCardHandler(db *pgxpool.Pool) *CardHandler {
 	return &CardHandler{db: db}
 }
 
-const cardColumns = `id, present_form, past_form, translation, verb_type, pattern, ed_sound, note, example_text, image_url, status, times_reviewed, times_correct, last_reviewed_at, created_at, updated_at`
+const cardColumns = `id, present_form, past_form, present_perfect_form, translation, verb_type, pattern, ed_sound, note, example_text, image_url, status, times_reviewed, times_correct, last_reviewed_at, created_at, updated_at`
 
 func (h *CardHandler) List(c *gin.Context) {
 	rows, err := h.db.Query(
@@ -37,6 +37,7 @@ func (h *CardHandler) List(c *gin.Context) {
 			&card.ID,
 			&card.PresentForm,
 			&card.PastForm,
+			&card.PresentPerfectForm,
 			&card.Translation,
 			&card.VerbType,
 			&card.Pattern,
@@ -77,11 +78,12 @@ func (h *CardHandler) Create(c *gin.Context) {
 	var card models.Card
 	err := h.db.QueryRow(
 		c.Request.Context(),
-		`INSERT INTO cards (present_form, past_form, translation, verb_type, pattern, ed_sound, note, example_text, image_url, status)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		`INSERT INTO cards (present_form, past_form, present_perfect_form, translation, verb_type, pattern, ed_sound, note, example_text, image_url, status)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		 RETURNING `+cardColumns,
 		input.PresentForm,
 		input.PastForm,
+		input.PresentPerfectForm,
 		input.Translation,
 		input.VerbType,
 		input.Pattern,
@@ -94,6 +96,7 @@ func (h *CardHandler) Create(c *gin.Context) {
 		&card.ID,
 		&card.PresentForm,
 		&card.PastForm,
+		&card.PresentPerfectForm,
 		&card.Translation,
 		&card.VerbType,
 		&card.Pattern,
@@ -135,19 +138,21 @@ func (h *CardHandler) Update(c *gin.Context) {
 		`UPDATE cards
 		 SET present_form = COALESCE($1, present_form),
 		     past_form = COALESCE($2, past_form),
-		     translation = COALESCE($3, translation),
-		     verb_type = COALESCE($4, verb_type),
-		     pattern = COALESCE($5, pattern),
-		     ed_sound = COALESCE($6, ed_sound),
-		     note = COALESCE($7, note),
-		     example_text = COALESCE($8, example_text),
-		     image_url = COALESCE($9, image_url),
-		     status = COALESCE($10, status),
+		     present_perfect_form = COALESCE($3, present_perfect_form),
+		     translation = COALESCE($4, translation),
+		     verb_type = COALESCE($5, verb_type),
+		     pattern = COALESCE($6, pattern),
+		     ed_sound = COALESCE($7, ed_sound),
+		     note = COALESCE($8, note),
+		     example_text = COALESCE($9, example_text),
+		     image_url = COALESCE($10, image_url),
+		     status = COALESCE($11, status),
 		     updated_at = NOW()
-		 WHERE id = $11
+		 WHERE id = $12
 		 RETURNING `+cardColumns,
 		input.PresentForm,
 		input.PastForm,
+		input.PresentPerfectForm,
 		input.Translation,
 		input.VerbType,
 		input.Pattern,
@@ -161,6 +166,7 @@ func (h *CardHandler) Update(c *gin.Context) {
 		&card.ID,
 		&card.PresentForm,
 		&card.PastForm,
+		&card.PresentPerfectForm,
 		&card.Translation,
 		&card.VerbType,
 		&card.Pattern,
@@ -219,6 +225,7 @@ func (h *CardHandler) Review(c *gin.Context) {
 		&card.ID,
 		&card.PresentForm,
 		&card.PastForm,
+		&card.PresentPerfectForm,
 		&card.Translation,
 		&card.VerbType,
 		&card.Pattern,
