@@ -779,6 +779,45 @@ textarea:focus-visible {
   padding: 0;
 }
 
+.context-clue-box {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  padding: 0.9rem 1.1rem;
+  text-align: center;
+  box-shadow: var(--glass-highlight);
+}
+
+.context-clue-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--primary);
+  margin-bottom: 0.35rem;
+}
+
+.context-clue-text {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.context-blank {
+  display: inline-block;
+  padding: 0.02rem 0.45rem;
+  margin: 0 0.1rem;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  border: 1px dashed var(--primary-border);
+  color: var(--primary);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
 .prompt-label {
   display: block;
   font-size: 0.86rem;

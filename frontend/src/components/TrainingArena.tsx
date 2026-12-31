@@ -18,7 +18,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { CheckCircleIcon as CheckCircleSolid, XCircleIcon as XCircleSolid } from '@heroicons/react/20/solid';
 import type { VerbCard, VerbStatus } from '../types/card';
-import { isVerbAnswerMatch, speakEnglish, splitHighlightedText } from '../utils/helpers';
+import { isVerbAnswerMatch, maskVerbInText, speakEnglish, splitHighlightedText } from '../utils/helpers';
 
 type TrainingMode = 'flashcard' | 'typing' | 'image_guess';
 type DeckFilter = 'priority' | 'all' | 'irregular' | 'regular' | 'with_image';
@@ -39,8 +39,8 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
-const FREQ_STORAGE_KEY = 'cardlenguaje_mastered_freq_v3';
-const DEFAULT_MASTERED_FREQ = 50;
+const FREQ_STORAGE_KEY = 'cardlenguaje_mastered_freq_v4';
+const DEFAULT_MASTERED_FREQ = 0;
 
 function readSavedFrequency(): number {
   try {
@@ -138,8 +138,8 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
       );
 
       if (active.length === 0) {
-        // Si todos los verbos están dominados, permite volver a estudiarlos todos
-        setQueueIds(masteredPool.map((v) => v.id));
+        // Si todos están dominados y el usuario eligió no repetir, mostrar sesión completada
+        setQueueIds(freq > 0 ? masteredPool.map((v) => v.id) : []);
       } else if (freq > 0 && masteredPool.length > 0) {
         const mixed: number[] = [];
         let mIdx = 0;
@@ -155,13 +155,14 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
         setQueueIds(active.map((v) => v.id));
       }
     } else {
-      // En otros filtros también priorizar primero los que nunca han salido
-      const unseen = shuffle(pool.filter((v) => v.times_reviewed === 0));
+      // En otros filtros también excluir dominados si freq === 0, priorizando los que nunca han salido
+      const eligible = freq === 0 ? pool.filter((v) => v.status !== 'Dominado') : pool;
+      const unseen = shuffle(eligible.filter((v) => v.times_reviewed === 0));
       const seenNonMastered = shuffle(
-        pool.filter((v) => v.times_reviewed > 0 && v.status !== 'Dominado')
+        eligible.filter((v) => v.times_reviewed > 0 && v.status !== 'Dominado')
       );
       const seenMastered = shuffle(
-        pool.filter((v) => v.times_reviewed > 0 && v.status === 'Dominado')
+        eligible.filter((v) => v.times_reviewed > 0 && v.status === 'Dominado')
       );
       setQueueIds([...unseen, ...seenNonMastered, ...seenMastered].map((v) => v.id));
     }
@@ -183,7 +184,11 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
   }, [deckFilter, verbs.length, masteredEvery, sessionVersion]);
 
   const currentVerb = queueIds[currentIndex] ? verbMap.get(queueIds[currentIndex]) ?? null : null;
-  const sessionDone = queueIds.length > 0 && currentIndex >= queueIds.length;
+  const allMasteredInDeck =
+    filteredPool.length > 0 &&
+    masteredEvery === 0 &&
+    queueIds.length === 0;
+  const sessionDone = (queueIds.length > 0 && currentIndex >= queueIds.length) || allMasteredInDeck;
   const progressPct = queueIds.length > 0 ? Math.min(100, Math.round((currentIndex / queueIds.length) * 100)) : 0;
 
   async function handleRate(status: VerbStatus, correct: boolean) {
@@ -401,11 +406,11 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
             value={masteredEvery}
             onChange={(e) => handleFrequencyChange(Number(e.target.value))}
           >
+            <option value={0}>Dominados: no volver a mostrar</option>
             <option value={30}>Dominados: cada 30 verbos</option>
             <option value={50}>Dominados: cada 50 verbos (muy baja)</option>
             <option value={80}>Dominados: cada 80 verbos (mínima)</option>
             <option value={100}>Dominados: cada 100 verbos (casi nunca)</option>
-            <option value={0}>Dominados: no repetir</option>
           </select>
           <button
             type="button"
@@ -464,22 +469,33 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
           <div className="celebration-badge" aria-hidden="true">
             <TrophyIcon className="icon-xl" />
           </div>
-          <h3>¡Sesión completada!</h3>
+          <h3>{allMasteredInDeck ? '¡Dominaste todos los verbos de este mazo!' : '¡Sesión completada!'}</h3>
           <p>
-            Repasaste <strong>{sessionReviewed}</strong> tarjetas con{' '}
-            <strong>
-              {sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0}%
-            </strong>{' '}
-            de precisión.
+            {allMasteredInDeck ? (
+              <>
+                No quedan verbos pendientes en este filtro. Si quieres volver a repasarlos, usa{' '}
+                <strong>Limpiar dominados</strong> arriba o activa una frecuencia de repaso.
+              </>
+            ) : (
+              <>
+                Repasaste <strong>{sessionReviewed}</strong> tarjetas con{' '}
+                <strong>
+                  {sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0}%
+                </strong>{' '}
+                de precisión.
+              </>
+            )}
           </p>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => startNewSession(filteredPool)}
-          >
-            <ArrowPathIcon className="icon-sm" />
-            Iniciar otra ronda
-          </button>
+          {!allMasteredInDeck && (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => startNewSession(filteredPool)}
+            >
+              <ArrowPathIcon className="icon-sm" />
+              Iniciar otra ronda
+            </button>
+          )}
         </div>
       ) : currentVerb ? (
         <article className="study-card">
@@ -511,6 +527,27 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                 src={currentVerb.image_url}
                 alt={mode === 'image_guess' ? 'Adivina el verbo' : currentVerb.present_form}
               />
+            </div>
+          )}
+
+          {mode === 'image_guess' && currentVerb.example_text && !guessChecked && (
+            <div className="context-clue-box">
+              <span className="context-clue-label">Contexto del verbo</span>
+              <p className="context-clue-text">
+                {maskVerbInText(
+                  currentVerb.example_text,
+                  currentVerb.present_form,
+                  currentVerb.past_form
+                ).map((part, i) =>
+                  part.blank ? (
+                    <span key={i} className="context-blank">
+                      _____
+                    </span>
+                  ) : (
+                    <span key={i}>{part.text}</span>
+                  )
+                )}
+              </p>
             </div>
           )}
 

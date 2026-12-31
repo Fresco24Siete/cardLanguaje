@@ -115,3 +115,16 @@ export function splitHighlightedText(
 
   return parts.length > 0 ? parts : [{ text, highlight: false }];
 }
+
+/**
+ * Reemplaza las apariciones del verbo (presente o pasado) por un espacio en blanco
+ * para mostrar la oración como pista contextual debajo de la imagen sin revelar la respuesta.
+ */
+export function maskVerbInText(
+  text: string,
+  presentForm: string,
+  pastForm: string
+): Array<{ text: string; blank: boolean }> {
+  const parts = splitHighlightedText(text, presentForm, pastForm);
+  return parts.map((p) => (p.highlight ? { text: '_____', blank: true } : { text: p.text, blank: false }));
+}
