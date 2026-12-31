@@ -39,26 +39,10 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
-const FREQ_STORAGE_KEY = 'cardlenguaje_mastered_freq_v4';
-const DEFAULT_MASTERED_FREQ = 0;
-
-function readSavedFrequency(): number {
-  try {
-    const raw = localStorage.getItem(FREQ_STORAGE_KEY);
-    if (raw === null) return DEFAULT_MASTERED_FREQ;
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_MASTERED_FREQ;
-  } catch {
-    return DEFAULT_MASTERED_FREQ;
-  }
-}
-
 export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: TrainingArenaProps) {
   const [mode, setMode] = useState<TrainingMode>('image_guess');
   const [deckFilter, setDeckFilter] = useState<DeckFilter>('priority');
-  const [masteredEvery, setMasteredEvery] = useState<number>(() => readSavedFrequency());
   const [queueIds, setQueueIds] = useState<number[]>([]);
-  const [verifiedMasteredIds, setVerifiedMasteredIds] = useState<Set<number>>(() => new Set());
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
@@ -91,10 +75,6 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
 
   const filteredPool = useMemo(() => {
     switch (deckFilter) {
-      case 'priority': {
-        const urgent = verbs.filter((v) => v.status === 'Por reforzar' || v.status === 'En repaso');
-        return urgent.length > 0 ? urgent : verbs;
-      }
       case 'irregular':
         return verbs.filter((v) => v.verb_type === 'irregular');
       case 'regular':
@@ -106,68 +86,32 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
     }
   }, [verbs, deckFilter]);
 
-  function handleFrequencyChange(value: number) {
-    setMasteredEvery(value);
-    try {
-      localStorage.setItem(FREQ_STORAGE_KEY, String(value));
-    } catch {
-      // ignore storage errors
-    }
-  }
+  function startNewSession(pool: VerbCard[]) {
+    // Regla estricta: mientras haya verbos NO dominados, NUNCA aparecen los dominados.
+    // Los dominados solo aparecen cuando ya se tienen todos los demás listos.
+    const pending = pool.filter((v) => v.status !== 'Dominado');
 
-  function startNewSession(pool: VerbCard[], freq = masteredEvery) {
-    if (deckFilter === 'priority') {
-      // 1. Por reforzar (menos repasados primero)
-      const reinforce = shuffle(pool.filter((v) => v.status === 'Por reforzar')).sort(
-        (a, b) => a.times_reviewed - b.times_reviewed
-      );
-      // 2. En repaso que NUNCA han salido (máxima prioridad para cubrir todo el vocabulario)
-      const unseenReview = shuffle(
-        pool.filter((v) => v.status === 'En repaso' && v.times_reviewed === 0)
-      );
-      // 3. En repaso que ya salieron alguna vez (los menos vistos primero)
+    if (pending.length > 0) {
+      // 1. Primero TODOS los verbos que nunca han salido (palabras nuevas)
+      const unseen = shuffle(pending.filter((v) => v.times_reviewed === 0));
+      // 2. Luego los que ya salieron alguna vez (Por reforzar primero, y menos repasados primero)
+      const seenReinforce = shuffle(
+        pending.filter((v) => v.times_reviewed > 0 && v.status === 'Por reforzar')
+      ).sort((a, b) => a.times_reviewed - b.times_reviewed);
       const seenReview = shuffle(
-        pool.filter((v) => v.status === 'En repaso' && v.times_reviewed > 0)
+        pending.filter((v) => v.times_reviewed > 0 && v.status === 'En repaso')
       ).sort((a, b) => a.times_reviewed - b.times_reviewed);
 
-      const active = [...reinforce, ...unseenReview, ...seenReview];
-
-      // Intercalar verbos ya dominados con frecuencia muy baja (los más antiguos primero)
-      const masteredPool = shuffle(verbs.filter((v) => v.status === 'Dominado')).sort((a, b) =>
+      setQueueIds([...unseen, ...seenReinforce, ...seenReview].map((v) => v.id));
+    } else {
+      // Todos los verbos de este mazo ya están dominados: ahora sí aparecen para repasarlos
+      const masteredPool = shuffle(pool.filter((v) => v.status === 'Dominado')).sort((a, b) =>
         (a.last_reviewed_at || '').localeCompare(b.last_reviewed_at || '')
       );
-
-      if (active.length === 0) {
-        // Si todos están dominados y el usuario eligió no repetir, mostrar sesión completada
-        setQueueIds(freq > 0 ? masteredPool.map((v) => v.id) : []);
-      } else if (freq > 0 && masteredPool.length > 0) {
-        const mixed: number[] = [];
-        let mIdx = 0;
-        for (let i = 0; i < active.length; i++) {
-          mixed.push(active[i].id);
-          if ((i + 1) % freq === 0 && mIdx < masteredPool.length) {
-            mixed.push(masteredPool[mIdx].id);
-            mIdx++;
-          }
-        }
-        setQueueIds(mixed);
-      } else {
-        setQueueIds(active.map((v) => v.id));
-      }
-    } else {
-      // En otros filtros también excluir dominados si freq === 0, priorizando los que nunca han salido
-      const eligible = freq === 0 ? pool.filter((v) => v.status !== 'Dominado') : pool;
-      const unseen = shuffle(eligible.filter((v) => v.times_reviewed === 0));
-      const seenNonMastered = shuffle(
-        eligible.filter((v) => v.times_reviewed > 0 && v.status !== 'Dominado')
-      );
-      const seenMastered = shuffle(
-        eligible.filter((v) => v.times_reviewed > 0 && v.status === 'Dominado')
-      );
-      setQueueIds([...unseen, ...seenNonMastered, ...seenMastered].map((v) => v.id));
+      setQueueIds(masteredPool.map((v) => v.id));
     }
+
     setCurrentIndex(0);
-    setVerifiedMasteredIds(new Set());
     setFlipped(false);
     setPresentInput('');
     setPastInput('');
@@ -179,16 +123,12 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
   }
 
   useEffect(() => {
-    startNewSession(filteredPool, masteredEvery);
+    startNewSession(filteredPool);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deckFilter, verbs.length, masteredEvery, sessionVersion]);
+  }, [deckFilter, verbs.length, sessionVersion]);
 
   const currentVerb = queueIds[currentIndex] ? verbMap.get(queueIds[currentIndex]) ?? null : null;
-  const allMasteredInDeck =
-    filteredPool.length > 0 &&
-    masteredEvery === 0 &&
-    queueIds.length === 0;
-  const sessionDone = (queueIds.length > 0 && currentIndex >= queueIds.length) || allMasteredInDeck;
+  const sessionDone = queueIds.length > 0 && currentIndex >= queueIds.length;
   const progressPct = queueIds.length > 0 ? Math.min(100, Math.round((currentIndex / queueIds.length) * 100)) : 0;
 
   async function handleRate(status: VerbStatus, correct: boolean) {
@@ -203,44 +143,21 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
       setStreak(0);
     }
 
-    const wasAlreadyMastered = currentVerb.status === 'Dominado';
-    const alreadyVerifiedInSession = verifiedMasteredIds.has(currentVerb.id);
-
-    // Re-programar el verbo evitando duplicados y bucles infinitos
+    // Re-programar solo si NO quedó dominado; si quedó dominado, sale de la cola
+    // y no volverá a aparecer hasta que todos los demás estén listos.
     setQueueIds((prev) => {
       const head = prev.slice(0, currentIndex + 1);
-      // Eliminar cualquier copia futura del mismo verbo para evitar duplicados
       const tail = prev.slice(currentIndex + 1).filter((id) => id !== currentVerb.id);
 
       if (status === 'Por reforzar') {
-        const insertPos = Math.min(3, tail.length);
+        const insertPos = Math.min(5, tail.length);
         tail.splice(insertPos, 0, currentVerb.id);
       } else if (status === 'En repaso') {
-        const insertPos = Math.min(6, tail.length);
-        tail.splice(insertPos, 0, currentVerb.id);
-      } else if (
-        status === 'Dominado' &&
-        masteredEvery > 0 &&
-        !wasAlreadyMastered &&
-        !alreadyVerifiedInSession
-      ) {
-        // Solo 1 verificación diferida tras N verbos cuando recién lo dominas;
-        // si ya estaba dominado o ya pasó su verificación, no vuelve a repetirse en esta sesión.
-        const insertPos = Math.min(masteredEvery, tail.length);
+        const insertPos = Math.min(12, tail.length);
         tail.splice(insertPos, 0, currentVerb.id);
       }
 
       return [...head, ...tail];
-    });
-
-    setVerifiedMasteredIds((prev) => {
-      const next = new Set(prev);
-      if (status === 'Dominado') {
-        next.add(currentVerb.id);
-      } else {
-        next.delete(currentVerb.id);
-      }
-      return next;
     });
 
     setCurrentIndex((idx) => idx + 1);
@@ -400,22 +317,10 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
             </option>
             <option value="with_image">Solo con imagen ({withImageCount})</option>
           </select>
-          <select
-            aria-label="Frecuencia de verbos dominados"
-            title="Cada cuántos verbos reaparece un verbo que ya dominas"
-            value={masteredEvery}
-            onChange={(e) => handleFrequencyChange(Number(e.target.value))}
-          >
-            <option value={0}>Dominados: no volver a mostrar</option>
-            <option value={30}>Dominados: cada 30 verbos</option>
-            <option value={50}>Dominados: cada 50 verbos (muy baja)</option>
-            <option value={80}>Dominados: cada 80 verbos (mínima)</option>
-            <option value={100}>Dominados: cada 100 verbos (casi nunca)</option>
-          </select>
           <button
             type="button"
             className="btn-secondary btn-sm"
-            onClick={() => startNewSession(filteredPool, masteredEvery)}
+            onClick={() => startNewSession(filteredPool)}
           >
             <ArrowsRightLeftIcon className="icon-sm" />
             Barajar
@@ -469,33 +374,27 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
           <div className="celebration-badge" aria-hidden="true">
             <TrophyIcon className="icon-xl" />
           </div>
-          <h3>{allMasteredInDeck ? '¡Dominaste todos los verbos de este mazo!' : '¡Sesión completada!'}</h3>
+          <h3>¡Ronda completada!</h3>
           <p>
-            {allMasteredInDeck ? (
-              <>
-                No quedan verbos pendientes en este filtro. Si quieres volver a repasarlos, usa{' '}
-                <strong>Limpiar dominados</strong> arriba o activa una frecuencia de repaso.
-              </>
-            ) : (
-              <>
-                Repasaste <strong>{sessionReviewed}</strong> tarjetas con{' '}
-                <strong>
-                  {sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0}%
-                </strong>{' '}
-                de precisión.
-              </>
-            )}
+            Repasaste <strong>{sessionReviewed}</strong> tarjetas con{' '}
+            <strong>
+              {sessionReviewed > 0 ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0}%
+            </strong>{' '}
+            de precisión.
+            {filteredPool.every((v) => v.status === 'Dominado')
+              ? ' Ya dominaste todos los verbos de este mazo: ahora puedes repasarlos todos de nuevo.'
+              : ''}
           </p>
-          {!allMasteredInDeck && (
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => startNewSession(filteredPool)}
-            >
-              <ArrowPathIcon className="icon-sm" />
-              Iniciar otra ronda
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => startNewSession(filteredPool)}
+          >
+            <ArrowPathIcon className="icon-sm" />
+            {filteredPool.every((v) => v.status === 'Dominado')
+              ? 'Repasar dominados'
+              : 'Continuar con pendientes'}
+          </button>
         </div>
       ) : currentVerb ? (
         <article className="study-card">
@@ -770,7 +669,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                         <ArrowPathIcon className="icon-sm" />
                         Repetir pronto
                       </span>
-                      <small>En 3 verbos</small>
+                      <small>En 5 verbos</small>
                     </button>
                     <button
                       type="button"
@@ -781,7 +680,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                         <LightBulbIcon className="icon-sm" />
                         En repaso
                       </span>
-                      <small>En 6 verbos</small>
+                      <small>En 12 verbos</small>
                     </button>
                     <button
                       type="button"
@@ -792,13 +691,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                         <CheckCircleIcon className="icon-sm" />
                         Lo dominé
                       </span>
-                      <small>
-                        {masteredEvery > 0 &&
-                        currentVerb.status !== 'Dominado' &&
-                        !verifiedMasteredIds.has(currentVerb.id)
-                          ? `1 repaso en ${masteredEvery} verbos`
-                          : 'No se repite más'}
-                      </small>
+                      <small>Solo tras terminar los demás</small>
                     </button>
                   </div>
                 </div>
@@ -901,7 +794,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                       <XCircleIcon className="icon-sm" />
                       Olvidé
                     </span>
-                    <small>En 3 verbos</small>
+                    <small>En 5 verbos</small>
                   </button>
                   <button
                     type="button"
@@ -912,7 +805,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                       <ArrowPathIcon className="icon-sm" />
                       Me costó
                     </span>
-                    <small>En 6 verbos</small>
+                    <small>En 12 verbos</small>
                   </button>
                   <button
                     type="button"
@@ -923,13 +816,7 @@ export function TrainingArena({ verbs, sessionVersion, onReview, onEditVerb }: T
                       <CheckCircleIcon className="icon-sm" />
                       Lo sé
                     </span>
-                    <small>
-                      {masteredEvery > 0 &&
-                      currentVerb.status !== 'Dominado' &&
-                      !verifiedMasteredIds.has(currentVerb.id)
-                        ? `1 repaso en ${masteredEvery} verbos`
-                        : 'No se repite más'}
-                    </small>
+                    <small>Solo tras terminar los demás</small>
                   </button>
                 </div>
               </div>
